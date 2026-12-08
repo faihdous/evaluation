@@ -457,6 +457,23 @@
       .brandLogo{ width:44px; height:44px; }
       header .brandSub{ margin-top: 3px; }
     }
+    /* ✅ رأس الصفحة: الشعار فوق، واسم المركز يلتف بدل ما ينقص */
+    .brandPill{ border-radius: 26px !important; }
+    .brandInnerCol{
+      width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:6px; position:relative; z-index:2; text-align:center;
+    }
+    .brandLogo{ width:54px; height:54px; object-fit:contain; flex:0 0 auto; filter: drop-shadow(0 10px 25px rgba(0,0,0,0.35)); }
+    header .brandTitle{ white-space:normal !important; overflow:visible !important; text-overflow:clip !important; line-height:1.4; }
+    header .brandCenter{
+      color: rgba(255,255,255,0.95); font-weight:900; font-size:15px; line-height:1.5;
+      white-space:normal; overflow-wrap:anywhere; max-width:100%; position:relative; z-index:2;
+    }
+    @media (max-width: 600px){
+      .brandLogo{ width:46px; height:46px; }
+      header .brandTitle{ font-size:17px !important; }
+      header .brandCenter{ font-size:14px; }
+    }
   </style>
 </head>
 
@@ -466,7 +483,8 @@
       <div class="brandPill">
         <div class="brandInnerCol">
           <img src="logo.png" alt="شعار الجنسية والجوازات" class="brandLogo" />
-          <div class="brandTitle">مركز الهوية الوطنية - محافظة الأحمدي (جابر العلي)</div>
+          <div class="brandTitle">مركز الهوية الوطنية</div>
+          <div class="brandCenter">محافظة الأحمدي (جابر العلي)</div>
           <div class="brandSub">تقييم الموظف</div>
         </div>
       </div>
