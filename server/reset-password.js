@@ -1,5 +1,5 @@
 // إعادة تعيين كلمة سر مستخدم من داخل الحاوية:
-//   docker exec -it evaluation-app node reset-password.js shamiya1
+//   docker exec -it evaluation-app node reset-password.js gm
 // يطبع كلمة سر جديدة عشوائية
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");

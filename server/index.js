@@ -76,15 +76,36 @@ async function initDatabase() {
   await seedAdmins();
 }
 
-// ينشئ مستخدمين لكل مركز (slug1, slug2) ومديرين عامين (general1, general2)
-// كلمات السر الجديدة تنكتب في ملف initial-passwords.txt داخل مجلد البيانات
+// ينشئ مستخدمين لكل مركز ومديرين عامين حسب قائمة USERS تحت
+// كلمات السر الأولية عشوائية وتنكتب في ملف initial-passwords.txt داخل مجلد البيانات،
+// وبعدها المدير العام يغيّرها من صفحة users.html
+// أسماء المستخدمين: [مركز (slug), المستخدم الأول, المستخدم الثاني]، والمركز null = المدير العام
+const USERS = [
+  [null,            "gm",          "agm"],
+  ["shamiya",       "mshamiya",    "amshamiya"],
+  ["mutlaa",        "mmutlaa",     "ammutlaa"],
+  ["alqasr",        "malqasr",     "amalqasr"],
+  ["misayel",       "mmisayel",    "ammisayel"],
+  ["jaberalali",    "mjaberalali", "amjaberalali"],
+  ["ishbilia",      "mishbilia",   "amishbilia"],
+  ["sabahalahmed",  "msubah",      "amsubah"],
+  ["mishref",       "mmishref",    "ammishref"],
+  ["alkhairanmall", "mkhairan",    "amkhairan"],
+];
+
 async function seedAdmins() {
   const { rows: centers } = await pool.query("SELECT id, slug, name FROM centers ORDER BY id");
+  const bySlug = new Map(centers.map((c) => [c.slug, c]));
   const wanted = [];
-  for (const c of centers) {
-    for (const n of [1, 2]) wanted.push({ username: `${c.slug}${n}`, role: "center", centerId: c.id, label: c.name });
+  for (const [slug, ...names] of USERS) {
+    const c = slug ? bySlug.get(slug) : null;
+    if (slug && !c) throw new Error(`مركز غير موجود: ${slug}`);
+    for (const username of names) {
+      wanted.push(c
+        ? { username, role: "center", centerId: c.id, label: c.name }
+        : { username, role: "general", centerId: null, label: "المدير العام" });
+    }
   }
-  for (const n of [1, 2]) wanted.push({ username: `general${n}`, role: "general", centerId: null, label: "المدير العام" });
 
   const created = [];
   for (const u of wanted) {
@@ -368,6 +389,27 @@ app.delete(`${centerRoute}/questions/:id`, requireAuth, requireCenterAccess, wra
 
 app.delete(`${centerRoute}/questions`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
   await pool.query("UPDATE questions SET active = FALSE WHERE active AND center_id = $1", [req.center.id]);
+  res.json({ ok: true });
+}));
+
+// ---- إدارة المستخدمين (المدير العام فقط) ----
+app.get("/api/admin/users", requireAuth, requireGeneral, wrap(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT a.id, a.username, a.role, c.name AS center
+       FROM admins a LEFT JOIN centers c ON c.id = a.center_id
+      ORDER BY (a.role = 'general') DESC, c.id, a.id`
+  );
+  res.json({ users: rows.map((r) => ({ ...r, center: r.center || "المدير العام" })) });
+}));
+
+app.post("/api/admin/users/:id/password", requireAuth, requireGeneral, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  const password = String(req.body.password ?? "");
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "رقم غير صحيح" });
+  if (password.length < 8) return res.status(400).json({ error: "كلمة السر لازم تكون 8 أحرف على الأقل" });
+  if (password.length > 200) return res.status(400).json({ error: "كلمة السر طويلة جداً" });
+  const r = await pool.query("UPDATE admins SET password_hash = $1 WHERE id = $2", [await bcrypt.hash(password, 10), id]);
+  if (!r.rowCount) return res.status(404).json({ error: "المستخدم غير موجود" });
   res.json({ ok: true });
 }));
 

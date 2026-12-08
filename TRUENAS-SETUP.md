@@ -62,34 +62,49 @@ curl http://localhost:8080/api/health     # لازم يرجّع {"ok":true}
 
 عند أول تشغيل، النظام ينشئ **20 مستخدم** تلقائياً:
 
-| المستخدمون | الصلاحية |
-|---|---|
-| `shamiya1`, `shamiya2` | إدارة الشامية فقط |
-| `alqasr1`, `alqasr2` | إدارة القصر فقط |
-| `ishbilia1`, `ishbilia2` | إدارة إشبيلية فقط |
-| `jaberalali1`, `jaberalali2` | إدارة جابر العلي فقط |
-| `misayel1`, `misayel2` | إدارة المسايل فقط |
-| `mishref1`, `mishref2` | إدارة ضاحية مبارك العبدالله فقط |
-| `sabahalahmed1`, `sabahalahmed2` | إدارة صباح الأحمد فقط |
-| `alkhairanmall1`, `alkhairanmall2` | إدارة مجمع الخيران فقط |
-| `mutlaa1`, `mutlaa2` | إدارة المطلاع فقط |
-| `general1`, `general2` | المدير العام: يشوف كل المراكز ويقدر يدخل إدارة أي مركز |
+| الجهة | المستخدم الأول | المستخدم الثاني |
+|---|---|---|
+| المدير العام (كل المراكز + إدارة المستخدمين) | `gm` | `agm` |
+| الشامية | `mshamiya` | `amshamiya` |
+| المطلاع | `mmutlaa` | `ammutlaa` |
+| القصر | `malqasr` | `amalqasr` |
+| المسايل | `mmisayel` | `ammisayel` |
+| جابر العلي | `mjaberalali` | `amjaberalali` |
+| إشبيلية | `mishbilia` | `amishbilia` |
+| صباح الأحمد | `msubah` | `amsubah` |
+| ضاحية مبارك العبدالله (مشرف) | `mmishref` | `ammishref` |
+| مجمع الخيران | `mkhairan` | `amkhairan` |
 
-كلمات السر العشوائية محفوظة في:
+مدير المركز يدخل إدارة مركزه فقط. المدير العام يشوف كل المراكز ويقدر يدخل إدارة أي مركز.
 
-```sh
-cat /mnt/tank/apps/evaluation/app/initial-passwords.txt
-```
+### وضع كلمات السر
 
-وزّعها على المدراء، وبعدها **احذف الملف**. كل مدير يقدر يغيّر كلمة سره من زر **«تغيير كلمة السر»** في لوحة الإدارة.
+1. كل المستخدمين يبدون بكلمات سر عشوائية. تحتاج بس كلمة سر `gm`:
+
+   ```sh
+   grep "^gm" /mnt/tank/apps/evaluation/app/initial-passwords.txt
+   ```
+
+2. افتح `http://IP:8080/users.html` وادخل بـ `gm`. أو من لوحة المدير العام اضغط **«إدارة المستخدمين»**.
+3. اكتب كلمة سر لكل مستخدم (8 أحرف على الأقل) واضغط **«حفظ»**، أو اكتبها كلها واضغط **«حفظ كل كلمات السر المكتوبة»**. لا تنسى تغيّر كلمة سر `gm` نفسه.
+4. احذف ملف كلمات السر الأولية:
+
+   ```sh
+   rm /mnt/tank/apps/evaluation/app/initial-passwords.txt
+   ```
+
+كل مدير بعدها يقدر يغيّر كلمة سره من زر **«تغيير كلمة السر»** في لوحة الإدارة.
 
 ### نسيان كلمة السر
 
-```sh
-docker exec -it evaluation-app node reset-password.js shamiya1
-```
+- **مدير مركز:** المدير العام يحط له كلمة سر جديدة من صفحة `users.html`.
+- **المدير العام نفسه:** من Shell في TrueNAS:
 
-يطبع كلمة سر جديدة لهذا المستخدم.
+  ```sh
+  docker exec -it evaluation-app node reset-password.js gm
+  ```
+
+  يطبع كلمة سر جديدة لهذا المستخدم.
 
 ## 6) الروابط
 
@@ -98,6 +113,7 @@ docker exec -it evaluation-app node reset-password.js shamiya1
 | تقييم الشامية (للمراجعين) | `http://IP:8080/shamiya.html` |
 | إدارة الشامية | `http://IP:8080/adminshamiya.html` |
 | المدير العام | `http://IP:8080/admingeneral.html` |
+| إدارة المستخدمين (المدير العام) | `http://IP:8080/users.html` |
 
 ونفس الشي لباقي المراكز: `alqasr`, `ishbilia`, `jaberalali`, `misayel`, `mishref`, `sabahalahmed`, `alkhairanmall`, `mutlaa`.
 

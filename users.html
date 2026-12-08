@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>إدارة المستخدمين</title>
+  <style>
+    :root{
+      --text: rgba(255,255,255,0.92);
+      --muted: rgba(255,255,255,0.66);
+      --border: rgba(255,255,255,0.16);
+      --yellow:#ffd166;
+      --blue:#4da3ff;
+      --green:#21d19f;
+      --danger:#ff5a7a;
+      --shadow: 0 22px 70px rgba(0,0,0,0.45);
+      --radius:14px;
+      --radius2:22px;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      min-height:100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 500px at 10% 0%, rgba(77,163,255,0.28), transparent 58%),
+        radial-gradient(900px 520px at 90% 0%, rgba(33,209,159,0.26), transparent 60%),
+        radial-gradient(680px 420px at 50% 10%, rgba(255,209,102,0.16), transparent 60%),
+        linear-gradient(180deg, #0d1435, #070f22);
+      background-attachment: fixed;
+    }
+    .wrap{ max-width:980px; margin:0 auto; padding:20px 14px 40px; }
+    .topBar{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      flex-wrap:wrap;
+      padding:12px 16px; margin-bottom:16px;
+      background: rgba(255,255,255,0.10);
+      border:1px solid var(--border);
+      border-radius: var(--radius2);
+      backdrop-filter: blur(12px);
+    }
+    .topBar h1{ margin:0; font-size:18px; font-weight:950; }
+    .card{
+      background: rgba(255,255,255,0.10);
+      border:1px solid var(--border);
+      border-radius: var(--radius2);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+      padding:18px;
+    }
+    .loginCard{ max-width:420px; margin:60px auto 0; text-align:center; }
+    .loginCard img{ width:120px; height:120px; object-fit:contain; }
+    label{ display:block; font-weight:900; font-size:13px; color: var(--muted); margin:10px 0 6px; text-align:start; }
+    input{
+      width:100%;
+      padding:11px 13px;
+      border-radius: var(--radius);
+      border:1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.10);
+      color: var(--text);
+      font-size:15px;
+      outline:none;
+    }
+    input:focus{ border-color: rgba(255,209,102,0.85); }
+    .btn{
+      border:none; cursor:pointer;
+      padding:11px 16px;
+      border-radius: var(--radius);
+      font-weight:950; font-size:14px;
+      background: linear-gradient(180deg, rgba(255,209,102,1), rgba(255,209,102,0.88));
+      color:#1d1b4b;
+      white-space:nowrap;
+    }
+    .btn:disabled{ opacity:0.55; cursor:default; }
+    .btn.ghost{
+      background: rgba(255,255,255,0.12);
+      border:1px solid var(--border);
+      color: var(--text);
+      text-decoration:none;
+      display:inline-block;
+    }
+    .btn.wide{ width:100%; margin-top:16px; }
+    .note{ color: var(--muted); font-size:13px; font-weight:700; line-height:1.7; margin:0 0 14px; }
+    .msg{ min-height:20px; margin-top:12px; font-weight:900; font-size:14px; }
+    .msg.err{ color: rgba(255,200,210,0.98); }
+    .msg.ok{ color: #8ff0d2; }
+
+    .group{ margin-top:18px; }
+    .group h2{
+      margin:0 0 8px; font-size:15px; font-weight:950;
+      color: var(--yellow);
+    }
+    .userRow{
+      display:grid;
+      grid-template-columns: 150px 1fr auto;
+      gap:10px;
+      align-items:center;
+      padding:10px 12px;
+      margin-bottom:8px;
+      border-radius: var(--radius);
+      border:1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+    }
+    .userRow .name{ font-weight:950; direction:ltr; text-align:end; font-family: ui-monospace, Consolas, monospace; }
+    .userRow .status{ grid-column: 1 / -1; font-size:13px; font-weight:900; min-height:0; }
+    .userRow .status:empty{ display:none; }
+    @media (max-width:600px){
+      .userRow{ grid-template-columns: 1fr; }
+      .userRow .name{ text-align:start; }
+    }
+    .hide{ display:none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+
+    <!-- تسجيل الدخول -->
+    <div class="card loginCard" id="loginView">
+      <img src="logo.png" alt="الشعار" />
+      <h1 style="margin:6px 0 4px; font-size:18px;">إدارة المستخدمين</h1>
+      <p class="note">هذه الصفحة للمدير العام فقط.</p>
+      <label for="loginUsername">اسم المستخدم</label>
+      <input id="loginUsername" autocomplete="username" dir="ltr" placeholder="gm" />
+      <label for="loginPassword">كلمة السر</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" />
+      <button class="btn wide" id="loginBtn" type="button">دخول</button>
+      <div class="msg err" id="loginMsg"></div>
+    </div>
+
+    <!-- قائمة المستخدمين -->
+    <div id="usersView" class="hide">
+      <div class="topBar">
+        <h1>إدارة المستخدمين</h1>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a class="btn ghost" href="admingeneral.html">لوحة المدير العام</a>
+          <button class="btn ghost" id="logoutBtn" type="button">تسجيل خروج</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <p class="note">
+          اكتب كلمة سر جديدة لأي مستخدم واضغط «حفظ». كلمة السر لازم تكون 8 أحرف على الأقل.
+          الخانة الفاضية ما تغيّر شي، فتقدر تغيّر مستخدم واحد بدون ما تلمس الباقين.
+        </p>
+        <div id="usersList"></div>
+        <button class="btn wide" id="saveAllBtn" type="button">حفظ كل كلمات السر المكتوبة</button>
+        <div class="msg" id="pageMsg"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="api.js"></script>
+  <script>
+    const loginView = document.getElementById("loginView");
+    const usersView = document.getElementById("usersView");
+    const loginUsername = document.getElementById("loginUsername");
+    const loginPassword = document.getElementById("loginPassword");
+    const loginBtn = document.getElementById("loginBtn");
+    const loginMsg = document.getElementById("loginMsg");
+    const usersList = document.getElementById("usersList");
+    const saveAllBtn = document.getElementById("saveAllBtn");
+    const pageMsg = document.getElementById("pageMsg");
+
+    function escapeHtml(str){
+      return String(str ?? "")
+        .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;").replaceAll("'","&#039;");
+    }
+
+    function setMsg(el, text, ok){
+      el.textContent = text;
+      el.className = (el.className.replace(/\b(ok|err)\b/g, "").trim() + (ok ? " ok" : " err")).trim();
+    }
+
+    function showLogin(text){
+      usersView.classList.add("hide");
+      loginView.classList.remove("hide");
+      if(text) setMsg(loginMsg, text, false);
+    }
+
+    async function showUsers(){
+      let data;
+      try{
+        data = await API.get("/api/admin/users");
+      }catch(e){
+        if(e.status === 401 || e.status === 403){ API.logout(); return showLogin("❌ " + e.message); }
+        return showLogin("❌ " + e.message);
+      }
+      loginView.classList.add("hide");
+      usersView.classList.remove("hide");
+      renderUsers(data.users || []);
+    }
+
+    function renderUsers(users){
+      const groups = new Map();
+      for(const u of users){
+        if(!groups.has(u.center)) groups.set(u.center, []);
+        groups.get(u.center).push(u);
+      }
+      usersList.innerHTML = "";
+      for(const [center, list] of groups){
+        const g = document.createElement("div");
+        g.className = "group";
+        g.innerHTML = `<h2>${escapeHtml(center)}</h2>`;
+        for(const u of list){
+          const row = document.createElement("div");
+          row.className = "userRow";
+          row.innerHTML = `
+            <div class="name">${escapeHtml(u.username)}</div>
+            <input type="password" autocomplete="new-password" dir="ltr"
+                   placeholder="كلمة سر جديدة" aria-label="كلمة سر جديدة للمستخدم ${escapeHtml(u.username)}" />
+            <button class="btn" type="button">حفظ</button>
+            <div class="status"></div>
+          `;
+          const input = row.querySelector("input");
+          const btn = row.querySelector("button");
+          const status = row.querySelector(".status");
+          row.dataset.userId = u.id;
+          btn.addEventListener("click", ()=> savePassword(u, input, btn, status));
+          input.addEventListener("keydown", (e)=>{ if(e.key === "Enter") savePassword(u, input, btn, status); });
+          g.appendChild(row);
+        }
+        usersList.appendChild(g);
+      }
+    }
+
+    async function savePassword(user, input, btn, status){
+      const password = input.value;
+      if(!password){ status.textContent = ""; return false; }
+      if(password.length < 8){
+        status.style.color = "rgba(255,200,210,0.98)";
+        status.textContent = "❌ كلمة السر لازم تكون 8 أحرف على الأقل";
+        return false;
+      }
+      btn.disabled = true;
+      try{
+        await API.post(`/api/admin/users/${encodeURIComponent(user.id)}/password`, { password });
+        input.value = "";
+        status.style.color = "#8ff0d2";
+        status.textContent = `✅ تم حفظ كلمة سر ${user.username}`;
+        return true;
+      }catch(e){
+        status.style.color = "rgba(255,200,210,0.98)";
+        status.textContent = "❌ " + e.message;
+        if(e.status === 401) showLogin("❌ " + e.message);
+        return false;
+      }finally{
+        btn.disabled = false;
+      }
+    }
+
+    saveAllBtn.addEventListener("click", async ()=>{
+      const rows = [...usersList.querySelectorAll(".userRow")].filter(r => r.querySelector("input").value);
+      if(!rows.length) return setMsg(pageMsg, "ما في كلمات سر مكتوبة.", false);
+      saveAllBtn.disabled = true;
+      let saved = 0;
+      for(const row of rows){
+        const user = { id: row.dataset.userId, username: row.querySelector(".name").textContent };
+        if(await savePassword(user, row.querySelector("input"), row.querySelector("button"), row.querySelector(".status"))) saved++;
+      }
+      saveAllBtn.disabled = false;
+      setMsg(pageMsg, saved === rows.length ? `✅ تم حفظ ${saved} كلمة سر.` : `تم حفظ ${saved} من ${rows.length}. شوف الأخطاء تحت كل مستخدم.`, saved === rows.length);
+    });
+
+    async function doLogin(){
+      const username = loginUsername.value.trim();
+      const password = loginPassword.value;
+      loginMsg.textContent = "";
+      if(!username || !password) return setMsg(loginMsg, "❌ اكتب اسم المستخدم وكلمة السر.", false);
+      loginBtn.disabled = true;
+      try{
+        const user = await API.login(username, password);
+        loginPassword.value = "";
+        if(user.role !== "general"){
+          API.logout();
+          return setMsg(loginMsg, "❌ هذه الصفحة للمدير العام فقط.", false);
+        }
+        await showUsers();
+      }catch(e){
+        setMsg(loginMsg, "❌ " + e.message, false);
+      }finally{
+        loginBtn.disabled = false;
+      }
+    }
+
+    loginBtn.addEventListener("click", doLogin);
+    loginPassword.addEventListener("keydown", (e)=>{ if(e.key === "Enter") doLogin(); });
+    document.getElementById("logoutBtn").addEventListener("click", ()=>{ API.logout(); location.reload(); });
+
+    const u = API.user();
+    if(API.token() && u && u.role === "general") showUsers();
+  </script>
+</body>
+</html>
