@@ -31,27 +31,35 @@
     .note code{ direction:ltr; unicode-bidi:embed; background:#fff; padding:2px 6px; border-radius:6px; }
     .grid{
       max-width:1100px; margin:16px auto 40px; padding:0 16px;
-      display:grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap:16px;
+      display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:16px;
     }
     .card{
-      background:#fff; border-radius:18px; padding:18px 16px;
-      text-align:center; box-shadow:0 8px 24px rgba(13,20,53,0.10);
-      break-inside: avoid;
+      position:relative; width:100%; aspect-ratio:1055/1491;
+      container-type:inline-size;
+      border-radius:10px; overflow:hidden;
+      box-shadow:0 8px 24px rgba(13,20,53,0.12);
+      break-inside:avoid; background:#fff;
     }
-    .card img.logo{ width:56px; height:56px; object-fit:contain; }
-    .card .title{ font-weight:950; font-size:16px; margin:6px 0 2px; }
-    .card .sub{ font-weight:800; font-size:13px; color:#4a5a70; }
-    .card .qr{ width:100%; max-width:220px; margin:10px auto 6px; }
+    .card .bg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+    .card .name{
+      position:absolute; left:50%; top:41.2%; transform:translate(-50%,-50%);
+      width:80%; text-align:center; white-space:nowrap;
+      font-weight:900; font-size:5.2cqw; color:#0b2a6b; line-height:1.2;
+    }
+    .card .qr{
+      position:absolute; left:50.1%; top:77.1%; transform:translate(-50%,-50%);
+      width:28%;
+    }
     .card .qr svg{ width:100%; height:auto; display:block; }
-    .card .call{ font-weight:950; font-size:15px; margin-top:4px; }
-    .card .url{ direction:ltr; font-size:11px; color:#6b7a8c; word-break:break-all; margin-top:6px; }
     .msg{ max-width:600px; margin:60px auto; text-align:center; font-weight:900; }
 
+    @page{ size:A4; margin:0; }
     @media print{
       body{ background:#fff; }
       .bar, .note{ display:none !important; }
-      .grid{ grid-template-columns: repeat(2, 1fr); gap:10mm; margin:0; padding:0; }
-      .card{ box-shadow:none; border:1px solid #ccd3e0; page-break-inside: avoid; }
+      .grid{ display:block; max-width:none; margin:0; padding:0; }
+      .card{ width:210mm; height:297mm; aspect-ratio:auto; border-radius:0; box-shadow:none; page-break-after:always; }
+      .card:last-child{ page-break-after:auto; }
     }
   </style>
 </head>
@@ -99,14 +107,24 @@
         : `الأكواد تأشر على <code>${escapeHtml(data.base)}</code>. اطبعها وحط كل كود في مركزه.`;
       grid.innerHTML = data.centers.map(c => `
         <div class="card">
-          <img class="logo" src="logo.png" alt="" />
-          <div class="title">مركز الهوية الوطنية</div>
-          <div class="sub">${escapeHtml(c.name)}</div>
+          <img class="bg" src="qrbg.webp" alt="" />
+          <div class="name">${escapeHtml(c.name)}</div>
           <div class="qr">${c.svg}</div>
-          <div class="call">امسح الكود وقيّم تجربتك</div>
-          <div class="url">${escapeHtml(c.url)}</div>
         </div>
       `).join("");
+      fitNames();
+    }
+
+    // يصغّر الخط للأسماء الطويلة عشان تدخل داخل المستطيل
+    function fitNames(){
+      document.querySelectorAll(".card .name").forEach(n => {
+        n.style.fontSize = "";
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        const textW = r.getBoundingClientRect().width;
+        const avail = n.parentElement.clientWidth * 0.80;
+        if(textW > avail) n.style.fontSize = (5.2 * avail / textW).toFixed(2) + "cqw";
+      });
     }
 
     load();

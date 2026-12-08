@@ -492,8 +492,8 @@ app.use("/api", (req, res) => res.status(404).json({ error: "غير موجود" 
 
 // ---- الصفحات ----
 // نعرض صفحات الموقع والشعار وapi.js فقط، مو باقي ملفات المشروع
-const PUBLIC_FILE = /^\/([a-z]+\.html|logo\.png|api\.js)$/;
-app.get(/^\/[a-z]+(\.html)?$|^\/logo\.png$|^\/api\.js$/, (req, res, next) => {
+const PUBLIC_FILE = /^\/([a-z]+\.html|logo\.png|qrbg\.webp|api\.js)$/;
+app.get(/^\/[a-z]+(\.html)?$|^\/logo\.png$|^\/qrbg\.webp$|^\/api\.js$/,(req, res, next) => {
   const p = PUBLIC_FILE.test(req.path) ? req.path : `${req.path}.html`;
   const file = path.join(PUBLIC_DIR, p);
   if (!PUBLIC_FILE.test(p) || !fs.existsSync(file)) return next();
