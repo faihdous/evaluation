@@ -708,6 +708,17 @@
 
               <div class="fineprint"></div>
 
+              <div style="width:100%; max-width:340px; margin:12px auto 0; display:grid; gap:10px; text-align:start;">
+                <div>
+                  <label for="adminUsername">اسم المستخدم</label>
+                  <input id="adminUsername" autocomplete="username" dir="ltr" placeholder="username" />
+                </div>
+                <div>
+                  <label for="adminPassword">كلمة السر</label>
+                  <input id="adminPassword" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" />
+                </div>
+              </div>
+
               <div class="btnRow" style="justify-content:center; margin-top:12px;">
                 <button class="btn blue" id="adminLoginBtn" type="button">دخول الإدارة</button>
               </div>
@@ -721,7 +732,7 @@
               <button class="btn dangerLight" id="deleteRecordsBtn" type="button">حذف السجلات</button>
               <button class="btn danger" id="adminLogoutBtn" type="button">خروج</button>
               <button class="btn alt" id="adminAdjustBtn" type="button">التعديلات</button>
-              <div></div>
+              <button class="btn alt" id="changePasswordBtn" type="button">تغيير كلمة السر</button>
             </div>
 
             <div class="row two" style="align-items:end; margin-top:4px;">
@@ -794,7 +805,7 @@
                       </div>
                     </div>
 
-                    <div class="fineprint" style="margin-top:0; text-align:center;">سيتم حفظ الأسماء للمركز في جهازك (localStorage).</div>
+                    <div class="fineprint" style="margin-top:0; text-align:center;">سيتم حفظ الأسماء للمركز في قاعدة البيانات.</div>
 
                     <h3 style="margin-top:14px;">قائمة موظفين المركز الحالي</h3>
                     <div id="employeesList" class="employeeChipRow"></div>
@@ -866,25 +877,32 @@
     </div>
   </div>
 
+  <script src="api.js"></script>
   <script>
-    // ✅ الشامية حرفيًا لكن المركز هنا:
+    // ✅ رمز المركز في قاعدة البيانات (نفس اسم صفحة التقييم)
+    const CENTER_SLUG = "ishbilia";
     const LOCK_CENTER = "محافظة الفروانية (إشبيلية)";
 
-    const LS_KEYS = {
-      current: "reviews_current_v3",
-      archive: "reviews_archive_v3", // (لا يُستخدم في منطق الشامية، موجود فقط بدون تغيير)
-      adminCenter: "admin_center_session_v3",
-      employeesByCenter: "employees_by_center_v1",
-      questions: "rating_questions_v1"
-    };
+    // نسخة من بيانات المركز محمّلة من السيرفر
+    const STORE = { employees: [], questions: [], reviews: [] };
 
-    function loadJson(key, fallback){
-      try{
-        const v = localStorage.getItem(key);
-        return v ? JSON.parse(v) : fallback;
-      }catch(e){ return fallback; }
+    async function refreshStore(){
+      const data = await API.get(`/api/admin/centers/${CENTER_SLUG}`);
+      STORE.employees = data.employees || [];
+      STORE.questions = data.questions || [];
+      STORE.reviews = data.reviews || [];
     }
-    function saveJson(key, value){ localStorage.setItem(key, JSON.stringify(value)); }
+
+    // يشغّل طلب للسيرفر، وإذا انتهت الجلسة يرجع لشاشة الدخول
+    async function apiAction(fn){
+      try{
+        return await fn();
+      }catch(e){
+        showToast(`❌ ${escapeHtml(e.message)}`);
+        if(e.status === 401) exitAdminWorkspace();
+        throw e;
+      }
+    }
 
     function formatDateTime(iso){
       const d = new Date(iso);
@@ -965,11 +983,9 @@
       return "مقبول";
     }
 
-    let currentReviews = loadJson(LS_KEYS.current, []);
-    let adminCenterSession = localStorage.getItem(LS_KEYS.adminCenter) || "";
+    let currentReviews = [];
+    let adminCenterSession = "";
 
-    let employeesByCenter = loadJson(LS_KEYS.employeesByCenter, {});
-    if(!Array.isArray(employeesByCenter[LOCK_CENTER])) employeesByCenter[LOCK_CENTER] = [];
 
     const adminHeaderTitle = document.getElementById("adminHeaderTitle");
     const adminCenterNameEl = document.getElementById("adminCenterName");
@@ -1012,7 +1028,7 @@
         return;
       }
 
-      const qs = loadJson(LS_KEYS.questions, []);
+      const qs = STORE.questions;
       const answers = review?.questionAnswers || {};
       const finalRating = finalRatingFromAnswers(qs, answers);
       const noteText = (review.comment && String(review.comment).trim()) ? review.comment : "—";
@@ -1058,7 +1074,7 @@
     const noEmployeesMsg = document.getElementById("noEmployeesMsg");
 
     function renderEmployeesForCenter(center){
-      const list = employeesByCenter[center] || [];
+      const list = STORE.employees || [];
       employeesList.innerHTML = "";
 
       const unique = Array.from(new Set(list.map(x=>String(x).trim()).filter(Boolean)));
@@ -1080,60 +1096,65 @@
       }
     }
 
-    function removeEmployee(center, name){
-      const current = employeesByCenter[center] || [];
-      employeesByCenter[center] = current.filter(x => String(x).trim() !== String(name).trim());
-      saveJson(LS_KEYS.employeesByCenter, employeesByCenter);
+    async function removeEmployee(center, name){
+      await apiAction(async ()=>{
+        await API.del(`/api/admin/centers/${CENTER_SLUG}/employees?name=${encodeURIComponent(name)}`);
+        await refreshStore();
+      });
       renderEmployeesForCenter(center);
       showToast(`✅ تم حذف الموظف: <b>${escapeHtml(name)}</b>`);
     }
 
-    function addEmployee(){
+    async function addEmployee(){
       const center = adminCenterSession || LOCK_CENTER;
       const name = (newEmployeeName.value || "").trim();
-      if(!center) return showToast("❌ ادخل الإدارة أولاً.");
+      if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
       if(!name) return showToast("❌ اكتب اسم الموظف أولاً.");
 
-      const arr = employeesByCenter[center] || [];
-      const exists = arr.some(x => String(x).trim() === name);
+      const exists = (STORE.employees || []).some(x => String(x).trim() === name);
       if(exists) return showToast(`⚠️ الاسم موجود مسبقاً: <b>${escapeHtml(name)}</b>`);
 
-      arr.push(name);
-      employeesByCenter[center] = arr;
-      saveJson(LS_KEYS.employeesByCenter, employeesByCenter);
+      await apiAction(async ()=>{
+        await API.post(`/api/admin/centers/${CENTER_SLUG}/employees`, { name });
+        await refreshStore();
+      });
 
       newEmployeeName.value = "";
       renderEmployeesForCenter(center);
       showToast(`✅ تم إضافة الموظف: <b>${escapeHtml(name)}</b>`);
     }
 
-    function clearEmployeesForCenter(){
+    async function clearEmployeesForCenter(){
       const center = adminCenterSession || LOCK_CENTER;
-      if(!center) return showToast("❌ ادخل الإدارة أولاً.");
+      if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
 
       const ok = confirm(`هل أنت متأكد؟ سيتم مسح كل أسماء الموظفين لهذا المركز فقط:\n${center}`);
       if(!ok) return;
 
-      employeesByCenter[center] = [];
-      saveJson(LS_KEYS.employeesByCenter, employeesByCenter);
+      await apiAction(async ()=>{
+        await API.del(`/api/admin/centers/${CENTER_SLUG}/employees`);
+        await refreshStore();
+      });
       renderEmployeesForCenter(center);
       showToast("✅ تم مسح قائمة الموظفين.");
     }
 
-    addEmployeeBtn.addEventListener("click", addEmployee);
-    newEmployeeName.addEventListener("keydown", (e)=>{ if(e.key === "Enter") addEmployee(); });
-    clearEmployeesBtn.addEventListener("click", clearEmployeesForCenter);
+    // الأخطاء تظهر في رسالة داخل apiAction، فنتجاهلها هنا
+    const quiet = (fn) => (...args) => fn(...args).catch(()=>{});
 
-    /* === Questions Admin === */
+    addEmployeeBtn.addEventListener("click", quiet(addEmployee));
+    newEmployeeName.addEventListener("keydown", (e)=>{ if(e.key === "Enter") quiet(addEmployee)(); });
+    clearEmployeesBtn.addEventListener("click", quiet(clearEmployeesForCenter));
+
+    /* === Questions Admin (أسئلة هذا المركز فقط) === */
     const questionsListEl = document.getElementById("questionsList");
     const noQuestionsMsg2 = document.getElementById("noQuestionsMsg");
     const newQuestionText = document.getElementById("newQuestionText");
     const addQuestionBtn = document.getElementById("addQuestionBtn");
     const clearQuestionsBtn = document.getElementById("clearQuestionsBtn");
 
-    let questions = loadJson(LS_KEYS.questions, []);
-
     function renderQuestions(){
+      const questions = STORE.questions || [];
       questionsListEl.innerHTML = "";
       if(!questions.length){
         noQuestionsMsg2.style.display = "block";
@@ -1156,46 +1177,52 @@
           <div class="fineprint" style="margin-top:6px; text-align:center;">الاختيارات: ممتاز / جيد جدا / جيد / مقبول</div>
         `;
 
-        wrap.querySelector("button[data-qid]").addEventListener("click", ()=>{
-          questions = questions.filter(x => x.id !== q.id);
-          saveJson(LS_KEYS.questions, questions);
+        wrap.querySelector("button[data-qid]").addEventListener("click", quiet(async ()=>{
+          const ok = confirm("هل أنت متأكد؟ سيتم حذف هذا السؤال من هذا المركز فقط.");
+          if(!ok) return;
+          await apiAction(async ()=>{
+            await API.del(`/api/admin/centers/${CENTER_SLUG}/questions/${encodeURIComponent(q.id)}`);
+            await refreshStore();
+          });
           renderQuestions();
           showToast("✅ تم حذف السؤال.");
-        });
+        }));
 
         questionsListEl.appendChild(wrap);
       });
     }
 
-    function addQuestion(){
+    async function addQuestion(){
       const text = (newQuestionText.value || "").trim();
       if(!text) return showToast("❌ اكتب اسم السؤال أولاً.");
 
-      const q = { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), text };
-      questions.push(q);
-      saveJson(LS_KEYS.questions, questions);
+      await apiAction(async ()=>{
+        await API.post(`/api/admin/centers/${CENTER_SLUG}/questions`, { text });
+        await refreshStore();
+      });
 
       newQuestionText.value = "";
       renderQuestions();
       showToast("✅ تم إضافة سؤال.");
     }
 
-    function clearQuestions(){
-      questions = loadJson(LS_KEYS.questions, []);
-      if(!questions.length) return showToast("لا توجد أسئلة لمسحها.");
+    async function clearQuestions(){
+      if(!(STORE.questions || []).length) return showToast("لا توجد أسئلة لمسحها.");
 
-      const ok = confirm("هل أنت متأكد؟ سيتم مسح كل أسئلة التقييم.");
+      const ok = confirm("هل أنت متأكد؟ سيتم مسح كل أسئلة التقييم لهذا المركز فقط.");
       if(!ok) return;
 
-      questions = [];
-      saveJson(LS_KEYS.questions, questions);
+      await apiAction(async ()=>{
+        await API.del(`/api/admin/centers/${CENTER_SLUG}/questions`);
+        await refreshStore();
+      });
       renderQuestions();
       showToast("✅ تم مسح الأسئلة.");
     }
 
-    addQuestionBtn.addEventListener("click", addQuestion);
-    newQuestionText.addEventListener("keydown", (e)=>{ if(e.key==="Enter") addQuestion(); });
-    clearQuestionsBtn.addEventListener("click", clearQuestions);
+    addQuestionBtn.addEventListener("click", quiet(addQuestion));
+    newQuestionText.addEventListener("keydown", (e)=>{ if(e.key==="Enter") quiet(addQuestion)(); });
+    clearQuestionsBtn.addEventListener("click", quiet(clearQuestions));
 
     /* === Tabs === */
     tabEmployeesBtn.addEventListener("click", ()=>{
@@ -1207,18 +1234,12 @@
       questionsAdminPanel.classList.remove("hide");
     });
 
-    /* === Delete current review + recalc Final (Shamia logic) === */
-    function deleteCurrentReviewByIdAndRecalculate(center, reviewId){
-      const allCurrent = loadJson(LS_KEYS.current, []);
-      const idStr = String(reviewId);
-
-      const filtered = allCurrent.filter(r => {
-        if(!r) return true;
-        return !(String(r.id) === idStr && r.center === center);
+    /* === Delete current review + recalc Final === */
+    async function deleteCurrentReviewByIdAndRecalculate(center, reviewId){
+      await apiAction(async ()=>{
+        await API.del(`/api/admin/centers/${CENTER_SLUG}/reviews/${encodeURIComponent(reviewId)}`);
+        await refreshStore();
       });
-
-      saveJson(LS_KEYS.current, filtered);
-      currentReviews = filtered;
 
       renderCurrentTablesForCenter(center);
 
@@ -1232,10 +1253,10 @@
 
     /* === Current Table === */
     function renderCurrentTablesForCenter(center){
-      currentReviews = loadJson(LS_KEYS.current, []);
+      currentReviews = STORE.reviews;
       const cur = currentReviews.filter(r => r.center === center);
       currentReviewsTbody.innerHTML = "";
-      const qs = loadJson(LS_KEYS.questions, []);
+      const qs = STORE.questions;
 
       if(cur.length === 0){
         const tr = document.createElement("tr");
@@ -1286,14 +1307,14 @@
           if(action === "delete"){
             const ok = confirm("⚠️ هل أنت متأكد؟ سيتم حذف هذه الاستجابة من Current.\nوسيتم إعادة حساب الـ Final.");
             if(!ok) return;
-            deleteCurrentReviewByIdAndRecalculate(center, id);
+            deleteCurrentReviewByIdAndRecalculate(center, id).catch(()=>{});
             return;
           }
         });
       });
     }
 
-    /* === Print final (same as Shamia) === */
+    /* === Print final === */
     function printFinalForEmployee(center, empObj){
       const w = window.open("", "_blank");
       if(!w) return showToast("❌ من فضلك فعّل النوافذ المنبثقة للطباعة.");
@@ -1408,11 +1429,11 @@
       w.document.close();
     }
 
-    /* === Final Rating (same as Shamia) === */
+    /* === Final Rating === */
     function renderFinalRatingForEmployees(center){
-      currentReviews = loadJson(LS_KEYS.current, []);
+      currentReviews = STORE.reviews;
       const all = currentReviews.filter(r => r.center === center);
-      const qs = loadJson(LS_KEYS.questions, []);
+      const qs = STORE.questions;
 
       finalRatingEmployeesWrap.innerHTML = "";
 
@@ -1613,18 +1634,14 @@
       }
     }
 
-    /* حذف السجلات بالكامل (نفس الشامية) */
-    function deleteAllRecords(){
-      const ok = confirm("⚠️ هل أنت متأكد؟ سيتم حذف السجلات بالكامل (Current + Archive) من جهازك لهذا الموقع.\nلا يمكن التراجع.");
+    async function deleteAllRecords(){
+      const ok = confirm(`⚠️ هل أنت متأكد؟ سيتم حذف كل تقييمات هذا المركز فقط:\n${LOCK_CENTER}\nلا يمكن التراجع من هذه الصفحة.`);
       if(!ok) return;
 
-      try{
-        localStorage.setItem(LS_KEYS.current, JSON.stringify([]));
-        localStorage.setItem(LS_KEYS.archive, JSON.stringify([]));
-      }catch(err){
-        try{ localStorage.removeItem(LS_KEYS.current); }catch(e){}
-        try{ localStorage.removeItem(LS_KEYS.archive); }catch(e){}
-      }
+      await apiAction(async ()=>{
+        await API.del(`/api/admin/centers/${CENTER_SLUG}/reviews`);
+        await refreshStore();
+      });
 
       currentReviews = [];
       finalRatingEmployeesWrap.innerHTML = "";
@@ -1640,10 +1657,24 @@
       showToast("✅ تم حذف السجلات بالكامل.");
     }
 
-    function enterAdminWorkspace(){
-      adminCenterSession = LOCK_CENTER;
-      localStorage.setItem(LS_KEYS.adminCenter, adminCenterSession);
+    async function enterAdminWorkspace(){
+      // لازم يكون المستخدم مدير هذا المركز أو مدير عام
+      const user = API.user();
+      if(!user || !API.token()) return exitAdminWorkspace();
+      if(user.role !== "general" && user.centerSlug !== CENTER_SLUG){
+        API.logout();
+        exitAdminWorkspace();
+        return showToast("❌ هذا المستخدم ليس له صلاحية على هذا المركز.");
+      }
 
+      try{
+        await refreshStore();
+      }catch(e){
+        exitAdminWorkspace();
+        return showToast(`❌ ${escapeHtml(e.message)}`);
+      }
+
+      adminCenterSession = LOCK_CENTER;
       adminCenterNameEl.textContent = LOCK_CENTER;
 
       adminLoginBox.style.display = "none";
@@ -1655,12 +1686,14 @@
 
       renderEmployeesForCenter(LOCK_CENTER);
       renderQuestions();
-      showCurrentBtn.click();
+      currentSection.classList.remove("hide");
+      finalRatingSection.classList.add("hide");
+      renderCurrentTablesForCenter(LOCK_CENTER);
+      return true;
     }
 
     function exitAdminWorkspace(){
       adminCenterSession = "";
-      localStorage.removeItem(LS_KEYS.adminCenter);
       adminLogoutBtn.disabled = true;
 
       adminLoginBox.style.display = "block";
@@ -1668,12 +1701,43 @@
       reviewDetailsModal.classList.add("hide");
     }
 
-    adminLoginBtn.addEventListener("click", ()=>{
-      enterAdminWorkspace();
-      showToast(`✅ تم فتح لوحة الإدارة للمركز: <b>${escapeHtml(LOCK_CENTER)}</b>`);
+    const adminUsername = document.getElementById("adminUsername");
+    const adminPassword = document.getElementById("adminPassword");
+    const changePasswordBtn = document.getElementById("changePasswordBtn");
+
+    async function doLogin(){
+      const username = (adminUsername.value || "").trim();
+      const password = adminPassword.value || "";
+      if(!username || !password) return showToast("❌ اكتب اسم المستخدم وكلمة السر.");
+
+      adminLoginBtn.disabled = true;
+      try{
+        await API.login(username, password);
+        adminPassword.value = "";
+        if(await enterAdminWorkspace()){
+          showToast(`✅ تم فتح لوحة الإدارة للمركز: <b>${escapeHtml(LOCK_CENTER)}</b>`);
+        }
+      }catch(e){
+        showToast(`❌ ${escapeHtml(e.message)}`);
+      }finally{
+        adminLoginBtn.disabled = false;
+      }
+    }
+
+    adminLoginBtn.addEventListener("click", doLogin);
+    adminPassword.addEventListener("keydown", (e)=>{ if(e.key === "Enter") doLogin(); });
+
+    changePasswordBtn.addEventListener("click", async ()=>{
+      try{
+        if(await API.changePasswordPrompt()) showToast("✅ تم تغيير كلمة السر.");
+      }catch(e){
+        showToast(`❌ ${escapeHtml(e.message)}`);
+        if(e.status === 401 && !API.token()) exitAdminWorkspace();
+      }
     });
 
     adminLogoutBtn.addEventListener("click", ()=>{
+      API.logout();
       adminAdjustPage.classList.add("hide");
       exitAdminWorkspace();
       showToast("تم تسجيل الخروج من الإدارة.");
@@ -1689,41 +1753,56 @@
       tabEmployeesBtn.click();
     });
 
-    backToReviewsBtn.addEventListener("click", ()=>{
+    // نجلب آخر البيانات من السيرفر قبل العرض (عشان تظهر التقييمات الجديدة)
+    async function reloadFromServer(){
+      try{
+        await apiAction(refreshStore);
+        return true;
+      }catch(e){
+        return false;
+      }
+    }
+
+    backToReviewsBtn.addEventListener("click", async ()=>{
       adminAdjustPage.classList.add("hide");
 
       currentSection.classList.remove("hide");
       finalRatingSection.classList.add("hide");
 
       setViewButtons("current");
+      if(!(await reloadFromServer())) return;
       renderCurrentTablesForCenter(adminCenterSession || LOCK_CENTER);
     });
 
-    showCurrentBtn.addEventListener("click", ()=>{
+    showCurrentBtn.addEventListener("click", async ()=>{
       if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
 
       adminAdjustPage.classList.add("hide");
+
       finalRatingSection.classList.add("hide");
       currentSection.classList.remove("hide");
 
       setViewButtons("current");
+      if(!(await reloadFromServer())) return;
       renderCurrentTablesForCenter(adminCenterSession || LOCK_CENTER);
     });
 
-    showFinalRatingBtn.addEventListener("click", ()=>{
+    showFinalRatingBtn.addEventListener("click", async ()=>{
       if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
 
       adminAdjustPage.classList.add("hide");
+
       currentSection.classList.add("hide");
       finalRatingSection.classList.remove("hide");
 
       setViewButtons("final");
+      if(!(await reloadFromServer())) return;
       renderFinalRatingForEmployees(LOCK_CENTER);
     });
 
     deleteRecordsBtn.addEventListener("click", ()=>{
       if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
-      deleteAllRecords();
+      deleteAllRecords().catch(()=>{});
     });
 
     // === init ===
@@ -1733,9 +1812,10 @@
 
     reviewDetailsModal.classList.add("hide");
     exitAdminWorkspace();
-
-    renderQuestions();
     setViewButtons("current");
+
+    // لو المستخدم مسجّل دخول في نفس التبويب، ندخله مباشرة
+    if(API.token()) enterAdminWorkspace();
   </script>
 </body>
 </html>

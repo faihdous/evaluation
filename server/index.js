@@ -1,0 +1,404 @@
+// سيرفر نظام تقييم الموظفين: يعرض صفحات HTML ويوفر API لقاعدة البيانات
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const express = require("express");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const { Pool } = require("pg");
+
+const PORT = Number(process.env.PORT || 8080);
+const DATA_DIR = process.env.DATA_DIR || "/data";
+const PUBLIC_DIR = process.env.PUBLIC_DIR || path.join(__dirname, "public");
+const RATINGS = ["ممتاز", "جيد جدا", "جيد", "مقبول"];
+
+const pool = new Pool({
+  host: process.env.DB_HOST || "db",
+  port: Number(process.env.DB_PORT || 5432),
+  user: process.env.DB_USER || "evaluation",
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME || "evaluation",
+});
+
+// ---------- أدوات مساعدة ----------
+function ensureDataDir() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+function getJwtSecret() {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  ensureDataDir();
+  const f = path.join(DATA_DIR, "jwt_secret");
+  if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(48).toString("hex"), { mode: 0o600 });
+  return fs.readFileSync(f, "utf8").trim();
+}
+const JWT_SECRET = getJwtSecret();
+
+function randomPassword(len = 10) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  let s = "";
+  for (let i = 0; i < len; i++) s += chars[crypto.randomInt(chars.length)];
+  return s;
+}
+
+function cleanText(v, max) {
+  return String(v ?? "").trim().slice(0, max);
+}
+
+// حد بسيط لعدد الطلبات لكل IP (يمنع تخمين كلمات السر وإغراق التقييمات)
+function rateLimit({ windowMs, max }) {
+  const hits = new Map();
+  setInterval(() => hits.clear(), windowMs).unref();
+  return (req, res, next) => {
+    const key = req.ip;
+    const n = (hits.get(key) || 0) + 1;
+    hits.set(key, n);
+    if (n > max) return res.status(429).json({ error: "طلبات كثيرة، حاول بعد قليل" });
+    next();
+  };
+}
+
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// ---------- تهيئة القاعدة والمستخدمين ----------
+async function initDatabase() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await pool.query("SELECT 1");
+      break;
+    } catch (e) {
+      if (attempt >= 30) throw e;
+      console.log(`بانتظار قاعدة البيانات... (${attempt})`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  await pool.query(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
+  await seedAdmins();
+}
+
+// ينشئ مستخدمين لكل مركز (slug1, slug2) ومديرين عامين (general1, general2)
+// كلمات السر الجديدة تنكتب في ملف initial-passwords.txt داخل مجلد البيانات
+async function seedAdmins() {
+  const { rows: centers } = await pool.query("SELECT id, slug, name FROM centers ORDER BY id");
+  const wanted = [];
+  for (const c of centers) {
+    for (const n of [1, 2]) wanted.push({ username: `${c.slug}${n}`, role: "center", centerId: c.id, label: c.name });
+  }
+  for (const n of [1, 2]) wanted.push({ username: `general${n}`, role: "general", centerId: null, label: "المدير العام" });
+
+  const created = [];
+  for (const u of wanted) {
+    const exists = await pool.query("SELECT 1 FROM admins WHERE username = $1", [u.username]);
+    if (exists.rowCount) continue;
+    const pw = randomPassword();
+    await pool.query(
+      "INSERT INTO admins (username, password_hash, role, center_id) VALUES ($1, $2, $3, $4)",
+      [u.username, await bcrypt.hash(pw, 10), u.role, u.centerId]
+    );
+    created.push(`${u.username}\t${pw}\t${u.label}`);
+  }
+  if (created.length) {
+    ensureDataDir();
+    const f = path.join(DATA_DIR, "initial-passwords.txt");
+    fs.appendFileSync(f, `# ${new Date().toISOString()}\n# اسم المستخدم\tكلمة السر\tالجهة\n${created.join("\n")}\n\n`, { mode: 0o600 });
+    console.log(`تم إنشاء ${created.length} مستخدم. كلمات السر في: ${f}`);
+  }
+}
+
+// ---------- قراءة البيانات بنفس شكل الموقع القديم ----------
+async function getCenterBySlug(slug) {
+  const { rows } = await pool.query("SELECT id, slug, name FROM centers WHERE slug = $1", [slug]);
+  return rows[0] || null;
+}
+
+// أسئلة مركز واحد، أو أسئلة كل المراكز (null) للمدير العام
+async function getQuestions(centerId) {
+  const { rows } = await pool.query(
+    `SELECT id, text FROM questions
+      WHERE active AND ($1::int IS NULL OR center_id = $1)
+      ORDER BY center_id, sort_order, created_at`,
+    [centerId]
+  );
+  return rows;
+}
+
+async function getEmployeeNames(centerId) {
+  const { rows } = await pool.query(
+    "SELECT name FROM employees WHERE center_id = $1 AND active ORDER BY created_at, id",
+    [centerId]
+  );
+  return rows.map((r) => r.name);
+}
+
+// يرجع التقييمات بنفس شكل JSON الذي كانت تستخدمه الصفحات
+async function getReviews(centerId /* null = كل المراكز */) {
+  const { rows } = await pool.query(
+    `SELECT r.id, r.created_at, r.archived_at, c.name AS center, e.name AS employee_name,
+            r.reviewer_name, r.reviewer_phone, r.comment,
+            COALESCE(json_object_agg(a.question_id, a.rating) FILTER (WHERE a.question_id IS NOT NULL), '{}') AS answers
+       FROM reviews r
+       JOIN centers c   ON c.id = r.center_id
+       JOIN employees e ON e.id = r.employee_id
+       LEFT JOIN review_answers a ON a.review_id = r.id
+      WHERE r.deleted_at IS NULL AND ($1::int IS NULL OR r.center_id = $1)
+      GROUP BY r.id, c.name, e.name
+      ORDER BY r.created_at DESC`,
+    [centerId]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    createdAt: r.created_at.toISOString(),
+    archivedAt: r.archived_at ? r.archived_at.toISOString() : "",
+    center: r.center,
+    employeeName: r.employee_name,
+    reviewerName: r.reviewer_name,
+    reviewerPhone: r.reviewer_phone,
+    comment: r.comment,
+    questionAnswers: r.answers,
+  }));
+}
+
+// ---------- الصلاحيات ----------
+function requireAuth(req, res, next) {
+  const m = /^Bearer (.+)$/.exec(req.get("authorization") || "");
+  if (!m) return res.status(401).json({ error: "سجّل الدخول أولاً" });
+  try {
+    req.user = jwt.verify(m[1], JWT_SECRET);
+    next();
+  } catch {
+    res.status(401).json({ error: "انتهت الجلسة، سجّل الدخول من جديد" });
+  }
+}
+
+// مدير المركز يدخل على مركزه فقط، والمدير العام يدخل على كل المراكز
+const requireCenterAccess = wrap(async (req, res, next) => {
+  const center = await getCenterBySlug(req.params.slug);
+  if (!center) return res.status(404).json({ error: "المركز غير موجود" });
+  if (req.user.role !== "general" && req.user.centerId !== center.id) {
+    return res.status(403).json({ error: "ليس لديك صلاحية على هذا المركز" });
+  }
+  req.center = center;
+  next();
+});
+
+function requireGeneral(req, res, next) {
+  if (req.user.role !== "general") return res.status(403).json({ error: "هذه الصفحة للمدير العام فقط" });
+  next();
+}
+
+// ---------- التطبيق ----------
+const app = express();
+app.set("trust proxy", process.env.TRUST_PROXY === "1");
+app.use(express.json({ limit: "64kb" }));
+app.use((req, res, next) => {
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Referrer-Policy", "same-origin");
+  next();
+});
+
+app.get("/api/health", wrap(async (req, res) => {
+  await pool.query("SELECT 1");
+  res.json({ ok: true });
+}));
+
+// ---- صفحة التقييم (عامة، بدون تسجيل دخول) ----
+app.get("/api/centers/:slug/form", wrap(async (req, res) => {
+  const center = await getCenterBySlug(req.params.slug);
+  if (!center) return res.status(404).json({ error: "المركز غير موجود" });
+  res.json({
+    center: center.name,
+    employees: await getEmployeeNames(center.id),
+    questions: await getQuestions(center.id),
+  });
+}));
+
+app.post("/api/centers/:slug/reviews", rateLimit({ windowMs: 60_000, max: 20 }), wrap(async (req, res) => {
+  const center = await getCenterBySlug(req.params.slug);
+  if (!center) return res.status(404).json({ error: "المركز غير موجود" });
+
+  const employeeName = cleanText(req.body.employeeName, 200);
+  const reviewerName = cleanText(req.body.reviewerName, 200);
+  const reviewerPhone = cleanText(req.body.reviewerPhone, 30);
+  const comment = cleanText(req.body.comment, 2000);
+  const answers = req.body.questionAnswers || {};
+  if (!employeeName || !reviewerName || !reviewerPhone) {
+    return res.status(400).json({ error: "البيانات ناقصة" });
+  }
+
+  const emp = await pool.query(
+    "SELECT id FROM employees WHERE center_id = $1 AND name = $2 AND active",
+    [center.id, employeeName]
+  );
+  if (!emp.rowCount) return res.status(400).json({ error: "الموظف غير موجود في هذا المركز" });
+
+  const qs = await getQuestions(center.id);
+  if (!qs.length) return res.status(400).json({ error: "لا توجد أسئلة حالياً" });
+  for (const q of qs) {
+    if (!RATINGS.includes(answers[q.id])) {
+      return res.status(400).json({ error: `الرجاء الإجابة على سؤال: ${q.text}` });
+    }
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `INSERT INTO reviews (center_id, employee_id, reviewer_name, reviewer_phone, comment)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+      [center.id, emp.rows[0].id, reviewerName, reviewerPhone, comment]
+    );
+    for (const q of qs) {
+      await client.query(
+        "INSERT INTO review_answers (review_id, question_id, rating) VALUES ($1, $2, $3)",
+        [rows[0].id, q.id, answers[q.id]]
+      );
+    }
+    await client.query("COMMIT");
+    res.status(201).json({ id: rows[0].id, createdAt: rows[0].created_at.toISOString() });
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+// ---- تسجيل الدخول ----
+app.post("/api/login", rateLimit({ windowMs: 15 * 60_000, max: 20 }), wrap(async (req, res) => {
+  const username = cleanText(req.body.username, 100).toLowerCase();
+  const password = String(req.body.password ?? "");
+  const { rows } = await pool.query(
+    `SELECT a.id, a.username, a.password_hash, a.role, a.center_id, c.slug, c.name AS center_name
+       FROM admins a LEFT JOIN centers c ON c.id = a.center_id WHERE a.username = $1`,
+    [username]
+  );
+  const u = rows[0];
+  if (!u || !(await bcrypt.compare(password, u.password_hash))) {
+    return res.status(401).json({ error: "اسم المستخدم أو كلمة السر غير صحيحة" });
+  }
+  const user = { id: u.id, username: u.username, role: u.role, centerId: u.center_id, centerSlug: u.slug, centerName: u.center_name };
+  const token = jwt.sign(user, JWT_SECRET, { expiresIn: "12h" });
+  res.json({ token, user });
+}));
+
+app.get("/api/me", requireAuth, (req, res) => res.json({ user: req.user }));
+
+app.post("/api/change-password", requireAuth, rateLimit({ windowMs: 15 * 60_000, max: 10 }), wrap(async (req, res) => {
+  const oldPassword = String(req.body.oldPassword ?? "");
+  const newPassword = String(req.body.newPassword ?? "");
+  if (newPassword.length < 8) return res.status(400).json({ error: "كلمة السر الجديدة لازم تكون 8 أحرف على الأقل" });
+  const { rows } = await pool.query("SELECT password_hash FROM admins WHERE id = $1", [req.user.id]);
+  if (!rows[0] || !(await bcrypt.compare(oldPassword, rows[0].password_hash))) {
+    return res.status(401).json({ error: "كلمة السر الحالية غير صحيحة" });
+  }
+  await pool.query("UPDATE admins SET password_hash = $1 WHERE id = $2", [await bcrypt.hash(newPassword, 10), req.user.id]);
+  res.json({ ok: true });
+}));
+
+// ---- إدارة المركز ----
+const centerRoute = "/api/admin/centers/:slug";
+
+app.get(centerRoute, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  res.json({
+    center: req.center.name,
+    employees: await getEmployeeNames(req.center.id),
+    questions: await getQuestions(req.center.id),
+    reviews: await getReviews(req.center.id),
+  });
+}));
+
+app.post(`${centerRoute}/employees`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  const name = cleanText(req.body.name, 200);
+  if (!name) return res.status(400).json({ error: "اكتب اسم الموظف أولاً" });
+  const { rows } = await pool.query(
+    `INSERT INTO employees (center_id, name) VALUES ($1, $2)
+     ON CONFLICT (center_id, name) DO UPDATE SET active = TRUE
+     WHERE NOT employees.active
+     RETURNING id`,
+    [req.center.id, name]
+  );
+  if (!rows.length) return res.status(409).json({ error: "الاسم موجود مسبقاً" });
+  res.status(201).json({ ok: true });
+}));
+
+app.delete(`${centerRoute}/employees`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  const name = req.query.name != null ? cleanText(req.query.name, 200) : null;
+  if (name) {
+    await pool.query("UPDATE employees SET active = FALSE WHERE center_id = $1 AND name = $2", [req.center.id, name]);
+  } else {
+    await pool.query("UPDATE employees SET active = FALSE WHERE center_id = $1", [req.center.id]);
+  }
+  res.json({ ok: true });
+}));
+
+app.delete(`${centerRoute}/reviews/:id`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(400).json({ error: "رقم غير صحيح" });
+  await pool.query(
+    "UPDATE reviews SET deleted_at = now() WHERE id = $1 AND center_id = $2 AND deleted_at IS NULL",
+    [req.params.id, req.center.id]
+  );
+  res.json({ ok: true });
+}));
+
+app.delete(`${centerRoute}/reviews`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  await pool.query("UPDATE reviews SET deleted_at = now() WHERE center_id = $1 AND deleted_at IS NULL", [req.center.id]);
+  res.json({ ok: true });
+}));
+
+// ---- الأسئلة (كل مركز له أسئلته، والتعديل يأثر على المركز نفسه فقط) ----
+app.post(`${centerRoute}/questions`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  const text = cleanText(req.body.text, 500);
+  if (!text) return res.status(400).json({ error: "اكتب السؤال أولاً" });
+  await pool.query(
+    `INSERT INTO questions (center_id, text, sort_order)
+     VALUES ($1, $2, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM questions WHERE center_id = $1))`,
+    [req.center.id, text]
+  );
+  res.status(201).json({ ok: true });
+}));
+
+app.delete(`${centerRoute}/questions/:id`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(400).json({ error: "رقم غير صحيح" });
+  await pool.query(
+    "UPDATE questions SET active = FALSE WHERE id = $1 AND center_id = $2",
+    [req.params.id, req.center.id]
+  );
+  res.json({ ok: true });
+}));
+
+app.delete(`${centerRoute}/questions`, requireAuth, requireCenterAccess, wrap(async (req, res) => {
+  await pool.query("UPDATE questions SET active = FALSE WHERE active AND center_id = $1", [req.center.id]);
+  res.json({ ok: true });
+}));
+
+// ---- المدير العام ----
+app.get("/api/admin/general", requireAuth, requireGeneral, wrap(async (req, res) => {
+  const { rows } = await pool.query("SELECT name FROM centers ORDER BY id");
+  res.json({
+    centers: rows.map((r) => r.name),
+    questions: await getQuestions(null),
+    reviews: await getReviews(null),
+  });
+}));
+
+app.use("/api", (req, res) => res.status(404).json({ error: "غير موجود" }));
+
+// ---- الصفحات ----
+app.use(express.static(PUBLIC_DIR, { extensions: ["html"] }));
+app.get("/", (req, res) => res.redirect("/admingeneral.html"));
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: "خطأ في السيرفر" });
+});
+
+if (require.main === module) {
+  initDatabase()
+    .then(() => app.listen(PORT, () => console.log(`السيرفر يعمل على المنفذ ${PORT}`)))
+    .catch((e) => {
+      console.error("فشل تشغيل السيرفر:", e);
+      process.exit(1);
+    });
+}
+
+module.exports = { app, pool, initDatabase };

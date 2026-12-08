@@ -1,0 +1,37 @@
+# تشغيل نظام التقييم على TrueNAS (أو أي جهاز فيه Docker)
+# 1) انسخ .env.example إلى .env وغيّر كلمة سر قاعدة البيانات
+# 2) docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: evaluation-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: evaluation
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
+      POSTGRES_DB: evaluation
+    volumes:
+      - ${DB_PATH:-./data/postgres}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evaluation"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: evaluation-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_USER: evaluation
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: evaluation
+      JWT_SECRET: ${JWT_SECRET:-}
+    volumes:
+      - ${APP_DATA_PATH:-./data/app}:/data
+    ports:
+      - "${APP_PORT:-8080}:8080"

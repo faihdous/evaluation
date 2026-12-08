@@ -111,6 +111,40 @@
     padding: 6px 6px;
   }
 
+  .loginFields{
+    width:100%;
+    max-width:340px;
+    margin:16px auto 0;
+    display:grid;
+    gap:6px;
+    text-align:start;
+  }
+  .loginFields label{
+    font-weight:900;
+    font-size:13px;
+    color: rgba(255,255,255,0.85);
+    margin-top:6px;
+  }
+  .loginFields input{
+    width:100%;
+    box-sizing:border-box;
+    padding:12px 14px;
+    border-radius:14px;
+    border:1px solid rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.10);
+    color: rgba(255,255,255,0.95);
+    font-size:15px;
+    outline:none;
+  }
+  .loginFields input:focus{ border-color: rgba(255,209,102,0.85); }
+  .loginMsg{
+    margin-top:12px;
+    min-height:20px;
+    font-weight:900;
+    font-size:14px;
+    color: rgba(255,220,228,0.98);
+  }
+
   .logoBox{
     width:140px;
     height:140px;
@@ -704,7 +738,15 @@
 
         <h1>إدارة الهوية الوطنية</h1>
 
+        <div class="loginFields">
+          <label for="loginUsername">اسم المستخدم</label>
+          <input id="loginUsername" autocomplete="username" dir="ltr" placeholder="general1" />
+          <label for="loginPassword">كلمة السر</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" />
+        </div>
+
         <button class="btn" id="enterAdminBtn" type="button">دخول الإدارة</button>
+        <div id="loginMsg" class="loginMsg"></div>
       </div>
     </div>
   </div>
@@ -812,21 +854,46 @@
     </div>
   </div>
 
+  <script src="api.js"></script>
   <script>
-    const SESSION_KEY = "admin_session_ok_v1_no_pw";
-
     const loginView = document.getElementById("loginView");
     const detailsView = document.getElementById("detailsView");
     const enterAdminBtn = document.getElementById("enterAdminBtn");
     const logoutBtn = document.getElementById("logoutBtn");
+    const loginUsername = document.getElementById("loginUsername");
+    const loginPassword = document.getElementById("loginPassword");
+    const loginMsg = document.getElementById("loginMsg");
 
     let detailsInitialized = false;
 
-    function isAuthed(){
-      return localStorage.getItem(SESSION_KEY) === "1";
+    // بيانات كل المراكز محمّلة من السيرفر
+    const GENERAL_DATA = {};
+    const CENTERS = [];
+
+    async function fetchGeneralData(){
+      const data = await API.get("/api/admin/general");
+      CENTERS.length = 0;
+      CENTERS.push(...(data.centers || []));
+      GENERAL_DATA.reviews_current_v3 = data.reviews || [];
+      GENERAL_DATA.reviews_archive_v3 = [];
+      GENERAL_DATA.rating_questions_v1 = data.questions || [];
     }
 
-    function showDetails(){
+    function isAuthed(){
+      const u = API.user();
+      return !!(API.token() && u && u.role === "general");
+    }
+
+    async function showDetails(){
+      try{
+        await fetchGeneralData();
+      }catch(e){
+        API.logout();
+        showLogin();
+        loginMsg.textContent = "❌ " + e.message;
+        return;
+      }
+
       loginView.style.display = "none";
       detailsView.style.display = "block";
 
@@ -841,14 +908,37 @@
       loginView.style.display = "flex";
     }
 
-    enterAdminBtn.addEventListener("click", ()=>{
-      localStorage.setItem(SESSION_KEY, "1");
-      showDetails();
-    });
+    async function doLogin(){
+      const username = (loginUsername.value || "").trim();
+      const password = loginPassword.value || "";
+      loginMsg.textContent = "";
+      if(!username || !password){
+        loginMsg.textContent = "❌ اكتب اسم المستخدم وكلمة السر.";
+        return;
+      }
+      enterAdminBtn.disabled = true;
+      try{
+        const user = await API.login(username, password);
+        loginPassword.value = "";
+        if(user.role !== "general"){
+          API.logout();
+          loginMsg.textContent = "❌ هذه الصفحة للمدير العام فقط. مدير المركز يدخل من صفحة إدارة مركزه.";
+          return;
+        }
+        await showDetails();
+      }catch(e){
+        loginMsg.textContent = "❌ " + e.message;
+      }finally{
+        enterAdminBtn.disabled = false;
+      }
+    }
+
+    enterAdminBtn.addEventListener("click", doLogin);
+    loginPassword.addEventListener("keydown", (e)=>{ if(e.key === "Enter") doLogin(); });
 
     logoutBtn.addEventListener("click", ()=>{
-      localStorage.removeItem(SESSION_KEY);
-      showLogin();
+      API.logout();
+      location.reload();
     });
 
     if(isAuthed()){
@@ -858,17 +948,6 @@
     }
 
     function initAdminDetails(){
-      const CENTERS = [
-        "محافظة الجهراء (القصر)",
-        "محافظة الفروانية (إشبيلية)",
-        "محافظة الأحمدي (جابر العلي)",
-        "محافظة مبارك الكبير (المسايل)",
-        "محافظة حولي (ضاحية مبارك العبدالله)",
-        "محافظة الأحمدي (صباح الأحمد)",
-        "محافظة العاصمة (الشامية)",
-        "محافظة الأحمدي (مجمع الخيران)",
-       "محافظة الجهراء (المطلاع)",
-      ];
 
       const LS_KEYS = {
         current: "reviews_current_v3",
@@ -949,13 +1028,9 @@
         setTimeout(()=>{ toastMsg.style.display = "none"; }, 4500);
       }
 
+      // تقرأ من البيانات المحمّلة من السيرفر (بدل localStorage)
       function loadJson(key, fallback){
-        try{
-          const v = localStorage.getItem(key);
-          return v ? JSON.parse(v) : fallback;
-        }catch(e){
-          return fallback;
-        }
+        return GENERAL_DATA[key] ?? fallback;
       }
 
       function escapeHtml(str){
@@ -1943,8 +2018,17 @@
           renderFinalForCenter(center);
         });
 
-        refreshBtn.addEventListener("click", ()=>{
+        refreshBtn.addEventListener("click", async ()=>{
           const center = centerSelect.value;
+
+          // جلب آخر التقييمات من السيرفر
+          try{
+            await fetchGeneralData();
+          }catch(e){
+            showToast(`❌ ${escapeHtml(e.message)}`);
+            if(e.status === 401) location.reload();
+            return;
+          }
 
           const curR = loadJson(LS_KEYS.current, []);
           const arR = loadJson(LS_KEYS.archive, []);

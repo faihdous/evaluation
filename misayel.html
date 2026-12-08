@@ -530,28 +530,14 @@
     </div>
   </div>
 
+  <script src="api.js"></script>
   <script>
-    // ✅ لازم يطابق LOCK_CENTER داخل لوحة الإدارة للمسايلب حرفيًا
-    const center = "محافظة مبارك الكبير (المسايل)";
+    // ✅ رمز المركز في قاعدة البيانات (نفس اسم الملف)
+    const CENTER_SLUG = "misayel";
+    let center = "محافظة مبارك الكبير (المسايل)";
 
-    const LS_KEYS = {
-      current: "reviews_current_v3",
-      employeesByCenter: "employees_by_center_v1",
-      questions: "rating_questions_v1"
-    };
-
-    function loadJson(key, fallback){
-      try{
-        const v = localStorage.getItem(key);
-        return v ? JSON.parse(v) : fallback;
-      }catch(e){
-        return fallback;
-      }
-    }
-
-    function saveJson(key, value){
-      localStorage.setItem(key, JSON.stringify(value));
-    }
+    // بيانات المركز من السيرفر: الموظفين والأسئلة
+    let formData = { employees: [], questions: [] };
 
     function escapeHtml(str){
       return String(str ?? "")
@@ -583,15 +569,24 @@
     const reviewerName = document.getElementById("reviewerName");
     const reviewerPhone = document.getElementById("reviewerPhone");
     const commentShort = document.getElementById("commentShort");
-
     const submitReviewBtn = document.getElementById("submitReviewBtn");
     const clearBtn = document.getElementById("clearBtn");
     const questionsContainer = document.getElementById("questionsContainer");
 
-    function renderEmployeesForCenter(){
-      const employeesByCenter = loadJson(LS_KEYS.employeesByCenter, {});
-      const list = employeesByCenter[center] || [];
+    async function loadFormData(){
+      try{
+        const data = await API.get(`/api/centers/${CENTER_SLUG}/form`);
+        formData = data;
+        center = data.center || center;
+      }catch(e){
+        showToast(`❌ ${escapeHtml(e.message)}`);
+      }
+      renderEmployeesForCenter();
+      renderQuestionDropdowns();
+    }
 
+    function renderEmployeesForCenter(){
+      const list = formData.employees || [];
       employeeSelect.innerHTML = "";
 
       const unique = Array.from(new Set(list.map(x => String(x).trim()).filter(Boolean)));
@@ -618,7 +613,7 @@
     }
 
     function loadQuestions(){
-      return loadJson(LS_KEYS.questions, []);
+      return formData.questions || [];
     }
 
     function renderQuestionDropdowns(){
@@ -658,9 +653,8 @@
       });
     }
 
-    submitReviewBtn.addEventListener("click", () => {
+    submitReviewBtn.addEventListener("click", async () => {
       const employeeName = employeeSelect.value;
-
       const name = (reviewerName.value || "").trim();
       const phone = (reviewerPhone.value || "").trim();
       const comment = (commentShort.value || "").trim();
@@ -673,11 +667,9 @@
       if(!qs.length) return showToast("❌ لا توجد أسئلة حالياً.");
 
       const questionAnswers = {};
-
       for(const q of qs){
         const sel = document.querySelector(`select[data-qid="${q.id}"]`);
         if(!sel) return showToast("❌ حدث خطأ. لم يتم العثور على سؤال.");
-
         const value = sel.value;
         if(!value){
           return showToast(`❌ الرجاء الإجابة على سؤال: <b>${escapeHtml(q.text)}</b>.`);
@@ -685,32 +677,29 @@
         questionAnswers[q.id] = value;
       }
 
-      const rating = questionAnswers[qs[0].id]; // نفس منطق الشامية
+      submitReviewBtn.disabled = true;
+      try{
+        const saved = await API.post(`/api/centers/${CENTER_SLUG}/reviews`, {
+          employeeName,
+          reviewerName: name,
+          reviewerPhone: phone,
+          comment,
+          questionAnswers
+        });
 
-      const currentReviews = loadJson(LS_KEYS.current, []);
+        reviewerName.value = "";
+        reviewerPhone.value = "";
+        commentShort.value = "";
+        renderQuestionDropdowns();
 
-      const review = {
-        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-        createdAt: new Date().toISOString(),
-        center: center,
-        employeeName,
-        reviewerName: name,
-        reviewerId: "",
-        reviewerPhone: phone,
-        rating,
-        comment,
-        questionAnswers
-      };
-
-      currentReviews.unshift(review);
-      saveJson(LS_KEYS.current, currentReviews);
-
-      reviewerName.value = "";
-      reviewerPhone.value = "";
-      commentShort.value = "";
-
-      renderQuestionDropdowns();
-      showToast(`✅ تم إرسال التقييم بنجاح عند <b>${escapeHtml(formatDateTime(review.createdAt))}</b>.`);
+        showToast(`✅ تم إرسال التقييم بنجاح عند <b>${escapeHtml(formatDateTime(saved.createdAt))}</b>.`);
+      }catch(e){
+        showToast(`❌ ${escapeHtml(e.message)}`);
+        // لو تغيّرت الأسئلة أو الموظفين من الإدارة، نحدّث النموذج
+        if(e.status === 400) loadFormData();
+      }finally{
+        submitReviewBtn.disabled = false;
+      }
     });
 
     clearBtn.addEventListener("click", () => {
@@ -718,15 +707,11 @@
       reviewerPhone.value = "";
       commentShort.value = "";
       employeeSelect.value = "";
-
-      const toastMsg = document.getElementById("toastMsg");
-      toastMsg.style.display = "none";
-
+      document.getElementById("toastMsg").style.display = "none";
       renderQuestionDropdowns();
     });
 
-    renderEmployeesForCenter();
-    renderQuestionDropdowns();
+    loadFormData();
   </script>
 </body>
 </html>
