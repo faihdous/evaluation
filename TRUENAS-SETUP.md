@@ -17,7 +17,8 @@
 
 | الشي | المكان |
 |---|---|
-| الموقع | http://192.168.8.28:8080 |
+| الرابط العام (للمراجعين ومدراء المراكز) | https://evaluation.tail97d076.ts.net |
+| الرابط الداخلي (نفس الشبكة) | http://192.168.8.28:8080 |
 | التطبيق في TrueNAS | **Apps → evaluation** (Custom App) |
 | ملف التطبيق (compose) | `/mnt/MOIDATA/evaluation/truenas-compose.yml` (نسخة منه في [`truenas/compose.yml`](truenas/compose.yml)) |
 | كلمة سر قاعدة البيانات | `/mnt/MOIDATA/evaluation/db.env` |
@@ -32,6 +33,26 @@ midclt call -j app.restart evaluation
 ```
 
 **نسخة احتياطية:** سوّ Snapshot دوري على dataset `MOIDATA/evaluation` من **Data Protection → Periodic Snapshot Tasks**.
+
+### الرابط العام (Tailscale Funnel)
+
+- حاوية `tailscale` داخل التطبيق تربط الموقع بحساب Tailscale وتفتح `https://evaluation.tail97d076.ts.net`.
+- ما في أي منفذ مفتوح في الراوتر، وشهادة HTTPS تتجدد تلقائياً.
+- سكربت التشغيل: `/mnt/MOIDATA/evaluation/tailscale/config/start.sh` (نسخة في [`truenas/tailscale-start.sh`](truenas/tailscale-start.sh)).
+- حالة الاتصال محفوظة في `/mnt/MOIDATA/evaluation/tailscale/state`، والسجل في `boot.log` داخلها.
+- في لوحة Tailscale، الجهاز `evaluation` عليه **Expiry disabled** عشان ما ينفصل بعد 180 يوم.
+
+**إيقاف الرابط العام مؤقتاً:** من لوحة Tailscale → Machines → `evaluation` → Remove، أو أوقف التطبيق كله من Apps. الرابط الداخلي يبقى يشتغل طول ما التطبيق شغّال.
+
+**لو انحذف الجهاز من Tailscale أو انمسح مجلد `state`:** التطبيق يطلع رابط موافقة جديد في `boot.log`:
+
+```sh
+grep -o "https://login.tailscale.com/a/[A-Za-z0-9]*" /mnt/MOIDATA/evaluation/tailscale/state/boot.log | tail -1
+```
+
+افتحه وأنت مسجّل في حساب Tailscale واضغط Connect.
+
+**أكواد QR:** ادخل لوحة المدير العام من **الرابط العام** واضغط «أكواد QR»، عشان الأكواد تأشر على الرابط العام.
 
 ---
 
