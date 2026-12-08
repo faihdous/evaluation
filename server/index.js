@@ -6,10 +6,11 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { Pool } = require("pg");
+const QRCode = require("qrcode");
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = process.env.DATA_DIR || "/data";
-const PUBLIC_DIR = process.env.PUBLIC_DIR || path.join(__dirname, "public");
+const PUBLIC_DIR = path.resolve(process.env.PUBLIC_DIR || path.join(__dirname, "public"));
 const RATINGS = ["ممتاز", "جيد جدا", "جيد", "مقبول"];
 
 const pool = new Pool({
@@ -56,6 +57,20 @@ function rateLimit({ windowMs, max }) {
     if (n > max) return res.status(429).json({ error: "طلبات كثيرة، حاول بعد قليل" });
     next();
   };
+}
+
+// عدّاد محاولات الدخول الفاشلة لكل اسم مستخدم (يمنع تخمين كلمة سر حساب معيّن من أكثر من جهاز)
+const LOGIN_FAIL_MAX = 10;
+const loginFails = new Map();
+setInterval(() => loginFails.clear(), 15 * 60_000).unref();
+
+// رقم هاتف كويتي: 8 أرقام، ويقبل +965 أو 00965 والمسافات والأرقام العربية
+function normalizeKuwaitPhone(v) {
+  let s = String(v ?? "")
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[\s\-()]/g, "");
+  s = s.replace(/^(\+965|00965)/, "");
+  return /^[124569]\d{7}$/.test(s) ? s : null;
 }
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -209,11 +224,16 @@ function requireGeneral(req, res, next) {
 
 // ---------- التطبيق ----------
 const app = express();
-app.set("trust proxy", process.env.TRUST_PROXY === "1");
+// نثق بعنوان X-Forwarded-For فقط إذا جاء الطلب من شبكة داخلية (مثل Tailscale أو Docker)،
+// عشان حد المحاولات يحسب عنوان المستخدم الحقيقي وما ينخدع بعنوان مزوّر
+app.set("trust proxy", process.env.TRUST_PROXY === "0" ? false : "loopback, linklocal, uniquelocal");
+app.disable("x-powered-by");
 app.use(express.json({ limit: "64kb" }));
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "same-origin");
+  res.set("X-Frame-Options", "DENY");
+  if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
   next();
 });
 
@@ -233,17 +253,24 @@ app.get("/api/centers/:slug/form", wrap(async (req, res) => {
   });
 }));
 
-app.post("/api/centers/:slug/reviews", rateLimit({ windowMs: 60_000, max: 20 }), wrap(async (req, res) => {
+// حدّين: 5 تقييمات في الدقيقة و30 في الساعة من نفس الجهاز
+const reviewRateMinute = rateLimit({ windowMs: 60_000, max: 5 });
+const reviewRateHour = rateLimit({ windowMs: 60 * 60_000, max: 30 });
+
+app.post("/api/centers/:slug/reviews", reviewRateMinute, reviewRateHour, wrap(async (req, res) => {
   const center = await getCenterBySlug(req.params.slug);
   if (!center) return res.status(404).json({ error: "المركز غير موجود" });
 
   const employeeName = cleanText(req.body.employeeName, 200);
-  const reviewerName = cleanText(req.body.reviewerName, 200);
-  const reviewerPhone = cleanText(req.body.reviewerPhone, 30);
-  const comment = cleanText(req.body.comment, 2000);
+  const reviewerName = cleanText(req.body.reviewerName, 100);
+  const comment = cleanText(req.body.comment, 1000);
   const answers = req.body.questionAnswers || {};
-  if (!employeeName || !reviewerName || !reviewerPhone) {
+  if (!employeeName || !reviewerName || !String(req.body.reviewerPhone ?? "").trim()) {
     return res.status(400).json({ error: "البيانات ناقصة" });
+  }
+  const reviewerPhone = normalizeKuwaitPhone(req.body.reviewerPhone);
+  if (!reviewerPhone) {
+    return res.status(400).json({ error: "رقم الهاتف غير صحيح. اكتب رقم كويتي من 8 أرقام" });
   }
 
   const emp = await pool.query(
@@ -258,6 +285,21 @@ app.post("/api/centers/:slug/reviews", rateLimit({ windowMs: 60_000, max: 20 }),
     if (!RATINGS.includes(answers[q.id])) {
       return res.status(400).json({ error: `الرجاء الإجابة على سؤال: ${q.text}` });
     }
+  }
+
+  // نفس الرقم ما يقيّم نفس الموظف أكثر من مرة خلال 24 ساعة، ولا أكثر من 5 تقييمات في اليوم
+  const recent = await pool.query(
+    `SELECT COUNT(*)::int AS total,
+            COUNT(*) FILTER (WHERE employee_id = $2)::int AS same_emp
+       FROM reviews
+      WHERE reviewer_phone = $1 AND deleted_at IS NULL AND created_at > now() - interval '24 hours'`,
+    [reviewerPhone, emp.rows[0].id]
+  );
+  if (recent.rows[0].same_emp > 0) {
+    return res.status(409).json({ error: "سبق وقيّمت هذا الموظف اليوم. شكراً لك" });
+  }
+  if (recent.rows[0].total >= 5) {
+    return res.status(429).json({ error: "وصلت للحد اليومي للتقييمات من هذا الرقم" });
   }
 
   const client = await pool.connect();
@@ -287,7 +329,10 @@ app.post("/api/centers/:slug/reviews", rateLimit({ windowMs: 60_000, max: 20 }),
 // ---- تسجيل الدخول ----
 app.post("/api/login", rateLimit({ windowMs: 15 * 60_000, max: 20 }), wrap(async (req, res) => {
   const username = cleanText(req.body.username, 100).toLowerCase();
-  const password = String(req.body.password ?? "");
+  const password = String(req.body.password ?? "").slice(0, 200);
+  if ((loginFails.get(username) || 0) >= LOGIN_FAIL_MAX) {
+    return res.status(429).json({ error: "محاولات دخول كثيرة لهذا المستخدم، حاول بعد 15 دقيقة" });
+  }
   const { rows } = await pool.query(
     `SELECT a.id, a.username, a.password_hash, a.role, a.center_id, c.slug, c.name AS center_name
        FROM admins a LEFT JOIN centers c ON c.id = a.center_id WHERE a.username = $1`,
@@ -295,8 +340,10 @@ app.post("/api/login", rateLimit({ windowMs: 15 * 60_000, max: 20 }), wrap(async
   );
   const u = rows[0];
   if (!u || !(await bcrypt.compare(password, u.password_hash))) {
+    loginFails.set(username, (loginFails.get(username) || 0) + 1);
     return res.status(401).json({ error: "اسم المستخدم أو كلمة السر غير صحيحة" });
   }
+  loginFails.delete(username);
   const user = { id: u.id, username: u.username, role: u.role, centerId: u.center_id, centerSlug: u.slug, centerName: u.center_name };
   const token = jwt.sign(user, JWT_SECRET, { expiresIn: "12h" });
   res.json({ token, user });
@@ -423,11 +470,38 @@ app.get("/api/admin/general", requireAuth, requireGeneral, wrap(async (req, res)
   });
 }));
 
+// ---- أكواد QR لصفحات التقييم (للمدير العام) ----
+// الرابط يُبنى من PUBLIC_URL إن وُجد، وإلا من عنوان الطلب نفسه (مثل رابط Tailscale)
+function publicBaseUrl(req) {
+  return (process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+}
+
+app.get("/api/admin/qr", requireAuth, requireGeneral, wrap(async (req, res) => {
+  const { rows } = await pool.query("SELECT slug, name FROM centers ORDER BY id");
+  const base = publicBaseUrl(req);
+  const centers = [];
+  for (const c of rows) {
+    const url = `${base}/${c.slug}.html`;
+    const svg = await QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
+    centers.push({ slug: c.slug, name: c.name, url, svg });
+  }
+  res.json({ base, centers });
+}));
+
 app.use("/api", (req, res) => res.status(404).json({ error: "غير موجود" }));
 
 // ---- الصفحات ----
-app.use(express.static(PUBLIC_DIR, { extensions: ["html"] }));
+// نعرض صفحات الموقع والشعار وapi.js فقط، مو باقي ملفات المشروع
+const PUBLIC_FILE = /^\/([a-z]+\.html|logo\.png|api\.js)$/;
+app.get(/^\/[a-z]+(\.html)?$|^\/logo\.png$|^\/api\.js$/, (req, res, next) => {
+  const p = PUBLIC_FILE.test(req.path) ? req.path : `${req.path}.html`;
+  const file = path.join(PUBLIC_DIR, p);
+  if (!PUBLIC_FILE.test(p) || !fs.existsSync(file)) return next();
+  res.set("Cache-Control", "no-cache");
+  res.sendFile(file);
+});
 app.get("/", (req, res) => res.redirect("/admingeneral.html"));
+app.use((req, res) => res.status(404).type("text/plain; charset=utf-8").send("غير موجود"));
 
 app.use((err, req, res, next) => {
   console.error(err);

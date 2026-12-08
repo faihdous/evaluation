@@ -33,3 +33,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # الرابط العام عن طريق Tailscale Funnel (HTTPS، بدون فتح منافذ في الراوتر)
+  # إعدادات serve.json في /mnt/MOIDATA/evaluation/tailscale/config (نسخة في truenas/tailscale-serve.json)
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    hostname: evaluation
+    environment:
+      TS_HOSTNAME: evaluation
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    entrypoint: ["sh", "-c", "/usr/local/bin/containerboot 2>&1 | tee -a /var/lib/tailscale/boot.log"]
+    volumes:
+      - /mnt/MOIDATA/evaluation/tailscale/state:/var/lib/tailscale
+      - /mnt/MOIDATA/evaluation/tailscale/config:/config:ro
+    depends_on:
+      - app

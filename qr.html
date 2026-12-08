@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>أكواد QR للمراكز</title>
+  <style>
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      color:#0b1b2a;
+      background:#eef1f7;
+    }
+    .bar{
+      position:sticky; top:0; z-index:2;
+      display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
+      padding:12px 16px;
+      background:#0d1435; color:#fff;
+    }
+    .bar h1{ margin:0; font-size:17px; }
+    .bar .actions{ display:flex; gap:8px; flex-wrap:wrap; }
+    .btn{
+      border:none; cursor:pointer; text-decoration:none;
+      padding:10px 14px; border-radius:12px;
+      font-weight:900; font-size:14px;
+      background:#ffd166; color:#1d1b4b;
+    }
+    .btn.ghost{ background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.25); }
+    .note{ max-width:1100px; margin:14px auto 0; padding:0 16px; font-weight:700; font-size:14px; color:#3b4a5c; line-height:1.7; }
+    .note code{ direction:ltr; unicode-bidi:embed; background:#fff; padding:2px 6px; border-radius:6px; }
+    .grid{
+      max-width:1100px; margin:16px auto 40px; padding:0 16px;
+      display:grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap:16px;
+    }
+    .card{
+      background:#fff; border-radius:18px; padding:18px 16px;
+      text-align:center; box-shadow:0 8px 24px rgba(13,20,53,0.10);
+      break-inside: avoid;
+    }
+    .card img.logo{ width:56px; height:56px; object-fit:contain; }
+    .card .title{ font-weight:950; font-size:16px; margin:6px 0 2px; }
+    .card .sub{ font-weight:800; font-size:13px; color:#4a5a70; }
+    .card .qr{ width:100%; max-width:220px; margin:10px auto 6px; }
+    .card .qr svg{ width:100%; height:auto; display:block; }
+    .card .call{ font-weight:950; font-size:15px; margin-top:4px; }
+    .card .url{ direction:ltr; font-size:11px; color:#6b7a8c; word-break:break-all; margin-top:6px; }
+    .msg{ max-width:600px; margin:60px auto; text-align:center; font-weight:900; }
+
+    @media print{
+      body{ background:#fff; }
+      .bar, .note{ display:none !important; }
+      .grid{ grid-template-columns: repeat(2, 1fr); gap:10mm; margin:0; padding:0; }
+      .card{ box-shadow:none; border:1px solid #ccd3e0; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <h1>أكواد QR لصفحات التقييم</h1>
+    <div class="actions">
+      <button class="btn" type="button" onclick="window.print()">🖨️ طباعة</button>
+      <a class="btn ghost" href="admingeneral.html">لوحة المدير العام</a>
+    </div>
+  </div>
+
+  <div class="note" id="note"></div>
+  <div class="grid" id="grid"></div>
+  <div class="msg" id="msg"></div>
+
+  <script src="api.js"></script>
+  <script>
+    const grid = document.getElementById("grid");
+    const msg = document.getElementById("msg");
+    const note = document.getElementById("note");
+
+    function escapeHtml(str){
+      return String(str ?? "")
+        .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;").replaceAll("'","&#039;");
+    }
+
+    async function load(){
+      const u = API.user();
+      if(!API.token() || !u || u.role !== "general"){
+        msg.innerHTML = 'هذه الصفحة للمدير العام. <a href="admingeneral.html">سجّل الدخول من لوحة المدير العام</a> وبعدها ارجع هنا.';
+        return;
+      }
+      let data;
+      try{
+        data = await API.get("/api/admin/qr");
+      }catch(e){
+        msg.textContent = "❌ " + e.message;
+        return;
+      }
+      const isLocal = /^http:\/\/(\d+\.){3}\d+(:\d+)?$|localhost/.test(data.base);
+      note.innerHTML = isLocal
+        ? `⚠️ الأكواد الحين تأشر على <code>${escapeHtml(data.base)}</code>، وهذا رابط داخلي ما يفتح من تلفونات المراجعين. افتح هذه الصفحة من الرابط العام (رابط Tailscale) عشان الأكواد تأشر عليه.`
+        : `الأكواد تأشر على <code>${escapeHtml(data.base)}</code>. اطبعها وحط كل كود في مركزه.`;
+      grid.innerHTML = data.centers.map(c => `
+        <div class="card">
+          <img class="logo" src="logo.png" alt="" />
+          <div class="title">مركز الهوية الوطنية</div>
+          <div class="sub">${escapeHtml(c.name)}</div>
+          <div class="qr">${c.svg}</div>
+          <div class="call">امسح الكود وقيّم تجربتك</div>
+          <div class="url">${escapeHtml(c.url)}</div>
+        </div>
+      `).join("");
+    }
+
+    load();
+  </script>
+</body>
+</html>
