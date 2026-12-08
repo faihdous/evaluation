@@ -11,6 +11,30 @@
 
 ---
 
+## التثبيت الحالي (جهاز TrueNAS `192.168.8.28`)
+
+النظام مثبّت ويعمل. هذا القسم يوصف التثبيت الموجود، والأقسام بعده لتثبيت جديد من الصفر.
+
+| الشي | المكان |
+|---|---|
+| الموقع | http://192.168.8.28:8080 |
+| التطبيق في TrueNAS | **Apps → evaluation** (Custom App) |
+| ملف التطبيق (compose) | `/mnt/MOIDATA/evaluation/truenas-compose.yml` (نسخة منه في [`truenas/compose.yml`](truenas/compose.yml)) |
+| كلمة سر قاعدة البيانات | `/mnt/MOIDATA/evaluation/db.env` |
+| الكود (نسخة من فرع `main`) | `/mnt/MOIDATA/evaluation/src` |
+| ملفات قاعدة البيانات | `/mnt/MOIDATA/evaluation/postgres` |
+
+**بعد أي تعديل على GitHub**، من Shell في TrueNAS:
+
+```sh
+cd /mnt/MOIDATA/evaluation/src && git pull
+midclt call -j app.restart evaluation
+```
+
+**نسخة احتياطية:** سوّ Snapshot دوري على dataset `MOIDATA/evaluation` من **Data Protection → Periodic Snapshot Tasks**.
+
+---
+
 ## 1) جهّز الـ Datasets في TrueNAS
 
 من **Datasets** أنشئ:
@@ -28,7 +52,7 @@ tank/apps/evaluation/app        ← ملف كلمات السر الأولية
 
 ```sh
 cd /mnt/tank/apps/evaluation
-git clone -b feature/truenas-database https://github.com/faihdous/evaluation.git src
+git clone https://github.com/faihdous/evaluation.git src
 cd src
 cp .env.example .env
 ```

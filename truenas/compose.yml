@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: /mnt/MOIDATA/evaluation/db.env
+    volumes:
+      - /mnt/MOIDATA/evaluation/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evaluation"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  app:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: "950:950"
+    working_dir: /src/server
+    command: ["sh", "-c", "npm ci --omit=dev --no-audit --no-fund && exec node index.js"]
+    env_file: /mnt/MOIDATA/evaluation/db.env
+    environment:
+      DB_HOST: db
+      DB_USER: evaluation
+      DB_NAME: evaluation
+      PUBLIC_DIR: /src
+      DATA_DIR: /data
+      HOME: /tmp
+      NODE_ENV: production
+    volumes:
+      - /mnt/MOIDATA/evaluation/src:/src
+      - /mnt/MOIDATA/evaluation/app:/data
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
