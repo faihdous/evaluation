@@ -46,6 +46,10 @@
       width:80%; text-align:center; white-space:nowrap;
       font-weight:900; font-size:5.2cqw; color:#0b2a6b; line-height:1.2;
     }
+    .card .logo{
+      position:absolute; left:50%; top:10.5%; transform:translate(-50%,-50%);
+      width:27%; height:auto; display:block;
+    }
     .card .qr{
       position:absolute; left:50.1%; top:77.1%; transform:translate(-50%,-50%);
       width:28%;
@@ -108,6 +112,7 @@
       grid.innerHTML = data.centers.map(c => `
         <div class="card">
           <img class="bg" src="qrbg.webp" alt="" />
+          <img class="logo" src="logo.png" alt="" />
           <div class="name">${escapeHtml(c.name)}</div>
           <div class="qr">${c.svg}</div>
         </div>
