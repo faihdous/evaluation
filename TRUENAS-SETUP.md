@@ -29,7 +29,7 @@
 
 ```sh
 cd /mnt/MOIDATA/evaluation/src && git pull
-midclt call -j app.restart evaluation
+midclt call -j app.redeploy evaluation
 ```
 
 **نسخة احتياطية:** سوّ Snapshot دوري على dataset `MOIDATA/evaluation` من **Data Protection → Periodic Snapshot Tasks**.
