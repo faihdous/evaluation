@@ -89,6 +89,40 @@ async function initDatabase() {
   }
   await pool.query(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
   await seedAdmins();
+  await copyQuestionsOnce();
+}
+
+// نسخ أسئلة مركز لباقي المراكز مرة وحدة:
+// ضع في مجلد البيانات ملف copy-questions.json فيه {"from": "shamiya"} وأعد تشغيل التطبيق.
+// المراكز اللي عندها أسئلة ما تنلمس، والملف يتغير اسمه إلى .done بعد التنفيذ.
+async function copyQuestionsOnce() {
+  const f = path.join(DATA_DIR, "copy-questions.json");
+  if (!fs.existsSync(f)) return;
+  const { from } = JSON.parse(fs.readFileSync(f, "utf8"));
+  const src = await getCenterBySlug(from);
+  if (!src) throw new Error(`copy-questions: المركز ${from} غير موجود`);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `INSERT INTO questions (center_id, text, sort_order)
+       SELECT c.id, q.text, q.sort_order
+       FROM centers c
+       JOIN questions q ON q.center_id = $1 AND q.active
+       WHERE c.id <> $1
+         AND NOT EXISTS (SELECT 1 FROM questions x WHERE x.center_id = c.id AND x.active)
+       RETURNING center_id`,
+      [src.id]
+    );
+    await client.query("COMMIT");
+    console.log(`copy-questions: نسخ ${rows.length} سؤال من ${from} إلى ${new Set(rows.map((r) => r.center_id)).size} مركز`);
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+  fs.renameSync(f, f + ".done");
 }
 
 // ينشئ مستخدمين لكل مركز ومديرين عامين حسب قائمة USERS تحت
