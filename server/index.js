@@ -90,6 +90,41 @@ async function initDatabase() {
   await pool.query(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
   await seedAdmins();
   await copyQuestionsOnce();
+  await importEmployeesOnce();
+}
+
+// إضافة موظفين لمركز مرة وحدة:
+// ضع في مجلد البيانات ملف import-employees.json فيه {"center": "jaberalali", "names": ["..."]} وأعد تشغيل التطبيق.
+// الأسماء الموجودة ما تتكرر، والملف ينحذف بعد التنفيذ. أي خطأ ينكتب في السجل وما يوقف الموقع.
+async function importEmployeesOnce() {
+  const f = path.join(DATA_DIR, "import-employees.json");
+  if (!fs.existsSync(f)) return;
+  const client = await pool.connect();
+  try {
+    const { center: slug, names } = JSON.parse(fs.readFileSync(f, "utf8"));
+    const center = await getCenterBySlug(slug);
+    if (!center) throw new Error(`المركز ${slug} غير موجود`);
+    await client.query("BEGIN");
+    let added = 0;
+    for (const raw of names) {
+      const name = cleanText(raw, 200);
+      if (!name) continue;
+      const r = await client.query(
+        `INSERT INTO employees (center_id, name) VALUES ($1, $2)
+         ON CONFLICT (center_id, name) DO UPDATE SET active = TRUE WHERE NOT employees.active`,
+        [center.id, name]
+      );
+      added += r.rowCount;
+    }
+    await client.query("COMMIT");
+    fs.unlinkSync(f);
+    console.log(`import-employees: أضيف ${added} موظف إلى ${slug}`);
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("import-employees:", e.message);
+  } finally {
+    client.release();
+  }
 }
 
 // نسخ أسئلة مركز لباقي المراكز مرة وحدة:
