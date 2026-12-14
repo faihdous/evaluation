@@ -873,7 +873,10 @@
     const CENTERS = [];
 
     async function fetchGeneralData(){
-      const data = await API.get("/api/admin/general");
+      applyGeneralData(await API.get("/api/admin/general"));
+    }
+
+    function applyGeneralData(data){
       CENTERS.length = 0;
       CENTERS.push(...(data.centers || []));
       GENERAL_DATA.reviews_current_v3 = data.reviews || [];
@@ -1236,7 +1239,7 @@
         const bestCanvas = document.getElementById("bestCentersChart");
         if(bestCanvas){
           bestCanvas.style.cursor = "pointer";
-          bestCanvas.addEventListener("click", (evt) => {
+          bestCanvas.onclick = (evt) => {
             const points = charts.bestCentersChart.getElementsAtEventForMode(
               evt,
               "nearest",
@@ -1248,7 +1251,7 @@
             const idx = points[0].index;
             const centerName = topBest[idx]?.center;
             if(centerName) openModalForBestCenters(centerName);
-          });
+          };
         }
 
         const allCentersAll = CENTERS.map(c => {
@@ -1287,7 +1290,7 @@
         const centersRatingCanvas = document.getElementById("centersRatingChart");
         if(centersRatingCanvas){
           centersRatingCanvas.style.cursor = "pointer";
-          centersRatingCanvas.addEventListener("click", (evt) => {
+          centersRatingCanvas.onclick = (evt) => {
             const points = charts.centersRatingChart.getElementsAtEventForMode(
               evt,
               "nearest",
@@ -1305,7 +1308,7 @@
             const ratingLabel = ratingLabelsByDataset[datasetIndex] || null;
 
             openEmployeesModalByCenterAndCategory(centerName, ratingLabel);
-          });
+          };
         }
 
         const allAll = [...currentReviews, ...archiveReviews];
@@ -1368,7 +1371,7 @@
         });
 
         const chartTop = charts.topExcellentEmployeesChart;
-        chartTop.canvas.addEventListener("click", (evt) => {
+        chartTop.canvas.onclick = (evt) => {
           const points = chartTop.getElementsAtEventForMode(
             evt,
             'nearest',
@@ -1404,7 +1407,7 @@
           }
 
           empCentersModal.classList.add("show");
-        });
+        };
 
         const empToCenterCounts = new Map();
         for(const r of allAll){
@@ -1529,7 +1532,7 @@
             });
 
             const chartLow = charts.lowLevelEmployeesChart;
-            chartLow.canvas.addEventListener("click", (evt) => {
+            chartLow.canvas.onclick = (evt) => {
               const points = chartLow.getElementsAtEventForMode(
                 evt,
                 'nearest',
@@ -1561,7 +1564,7 @@
                 `).join("");
               }
               empCentersModal.classList.add("show");
-            });
+            };
           }
         }
       }
@@ -2048,6 +2051,31 @@
           renderFinalForCenter(center);
         });
       }
+
+      // === التحديث التلقائي ===
+      // كل 15 ثانية، وأول ما يرجع المستخدم للصفحة، نجيب الجديد ونعيد الرسم فقط إذا تغيّر شي
+      let autoRefreshing = false;
+      async function autoRefresh(){
+        if(document.hidden || autoRefreshing || !isAuthed()) return;
+        autoRefreshing = true;
+        try{
+          const data = await API.get("/api/admin/general");
+          const shown = [CENTERS, loadJson(LS_KEYS.current, []), loadJson(LS_KEYS.questions, [])];
+          if(JSON.stringify([data.centers || [], data.reviews || [], data.questions || []]) === JSON.stringify(shown)) return;
+          applyGeneralData(data);
+          renderKeepingPlace(finalRatingEmployeesWrap, ()=>{
+            renderChartsGeneral(loadJson(LS_KEYS.current, []), loadJson(LS_KEYS.archive, []), loadJson(LS_KEYS.questions, []));
+            if(centerSelect.value) renderFinalForCenter(centerSelect.value);
+          });
+        }catch(e){
+          // انقطاع الشبكة المؤقت نتجاهله ونحاول بعد شوي، أما انتهاء الجلسة فيرجع لشاشة الدخول
+          if(e.status === 401) location.reload();
+        }finally{
+          autoRefreshing = false;
+        }
+      }
+      setInterval(autoRefresh, 15000);
+      document.addEventListener("visibilitychange", autoRefresh);
 
       init();
     }

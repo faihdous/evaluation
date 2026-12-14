@@ -934,8 +934,13 @@
     // نسخة من بيانات المركز محمّلة من السيرفر
     const STORE = { employees: [], questions: [], reviews: [] };
 
+    // رقم آخر تحميل، عشان التحديث التلقائي ما يكتب بيانات قديمة فوق أحدث منها
+    let storeVersion = 0;
+
     async function refreshStore(){
+      storeVersion++;
       const data = await API.get(`/api/admin/centers/${CENTER_SLUG}`);
+      storeVersion++;
       STORE.employees = data.employees || [];
       STORE.questions = data.questions || [];
       STORE.reviews = data.reviews || [];
@@ -1772,13 +1777,15 @@
     const loginHead = document.getElementById("loginHead");
 
     async function enterAdminWorkspace(){
-      // لازم يكون المستخدم مدير هذا المركز أو مدير عام
+      // لازم يكون المستخدم مدير هذا المركز أو مساعده
       const user = API.user();
       if(!user || !API.token()) return exitAdminWorkspace();
-      if(user.role !== "general" && user.centerSlug !== CENTER_SLUG){
+      if(user.role !== "center" || user.centerSlug !== CENTER_SLUG){
         API.logout();
         exitAdminWorkspace();
-        return showToast("❌ هذا المستخدم ليس له صلاحية على هذا المركز.");
+        return showToast(user.role === "general"
+          ? "❌ هذا الحساب لصفحة المدير العام فقط."
+          : "❌ هذا المستخدم ليس له صلاحية على هذا المركز.");
       }
 
       try{
@@ -1868,6 +1875,33 @@
       if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
       deleteAllRecords().catch(()=>{});
     });
+
+    // === التحديث التلقائي ===
+    // كل 15 ثانية، وأول ما يرجع المستخدم للصفحة، نجيب الجديد ونعيد الرسم فقط إذا تغيّر شي
+    let autoRefreshing = false;
+    async function autoRefresh(){
+      if(!adminCenterSession || document.hidden || autoRefreshing) return;
+      autoRefreshing = true;
+      const version = storeVersion;
+      try{
+        const data = await API.get(`/api/admin/centers/${CENTER_SLUG}`);
+        if(version !== storeVersion || !adminCenterSession) return;
+        const fresh = { employees: data.employees || [], questions: data.questions || [], reviews: data.reviews || [] };
+        if(JSON.stringify(fresh) === JSON.stringify(STORE)) return;
+        Object.assign(STORE, fresh);
+        renderKeepingPlace(finalRatingEmployeesWrap, renderAll);
+      }catch(e){
+        // انقطاع الشبكة المؤقت نتجاهله ونحاول بعد شوي، أما انتهاء الجلسة فيرجع لشاشة الدخول
+        if(e.status === 401 && adminCenterSession){
+          exitAdminWorkspace();
+          showToast(`❌ ${escapeHtml(e.message)}`);
+        }
+      }finally{
+        autoRefreshing = false;
+      }
+    }
+    setInterval(autoRefresh, 15000);
+    document.addEventListener("visibilitychange", autoRefresh);
 
     // === init ===
     adminHeaderTitle.textContent = `لوحة الإدارة - ${LOCK_CENTER}`;

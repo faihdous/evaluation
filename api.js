@@ -60,6 +60,16 @@ const API = {
   }
 };
 
+// يعيد رسم الصفحة بدون ما يسكّر تفاصيل الموظفين المفتوحة أو يحرّك مكان القراءة
+function renderKeepingPlace(wrap, render){
+  const nameOf = (d) => d.querySelector("[data-print-emp]")?.getAttribute("data-print-emp");
+  const open = new Set([...wrap.querySelectorAll("details[open]")].map(nameOf));
+  const y = window.scrollY;
+  render();
+  wrap.querySelectorAll("details").forEach(d => { if(open.has(nameOf(d))) d.open = true; });
+  window.scrollTo({ top: y, behavior: "instant" });
+}
+
 // الآيفون والآيباد (الآيباد الجديد يعرّف نفسه كأنه ماك)
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 

@@ -275,11 +275,11 @@ function requireAuth(req, res, next) {
   }
 }
 
-// مدير المركز يدخل على مركزه فقط، والمدير العام يدخل على كل المراكز
+// كل مدير مركز ومساعده على مركزهم فقط، والمدير العام له صفحته الخاصة وما يدخل إدارة المراكز
 const requireCenterAccess = wrap(async (req, res, next) => {
   const center = await getCenterBySlug(req.params.slug);
   if (!center) return res.status(404).json({ error: "المركز غير موجود" });
-  if (req.user.role !== "general" && req.user.centerId !== center.id) {
+  if (req.user.role !== "center" || req.user.centerId !== center.id) {
     return res.status(403).json({ error: "ليس لديك صلاحية على هذا المركز" });
   }
   req.center = center;
@@ -546,11 +546,10 @@ function publicBaseUrl(req) {
 }
 
 app.get("/api/admin/qr", requireAuth, wrap(async (req, res) => {
-  const general = req.user.role === "general";
-  if (!general && !req.user.centerId) return res.status(403).json({ error: "ليس لديك صلاحية" });
+  if (req.user.role !== "center" || !req.user.centerId) return res.status(403).json({ error: "ليس لديك صلاحية" });
   const { rows } = await pool.query(
-    "SELECT slug, name FROM centers WHERE $1::int IS NULL OR id = $1 ORDER BY id",
-    [general ? null : req.user.centerId]
+    "SELECT slug, name FROM centers WHERE id = $1",
+    [req.user.centerId]
   );
   const base = publicBaseUrl(req);
   const centers = [];

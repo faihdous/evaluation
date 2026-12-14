@@ -105,7 +105,7 @@
     async function load(){
       const u = API.user();
       const general = !!u && u.role === "general";
-      // مدير المركز يشوف مركزه فقط (السيرفر يمنع غيره)، والمدير العام يقدر يفتح مركز واحد من لوحته
+      // مدير المركز يشوف مركزه فقط، والسيرفر يمنع غيره والمدير العام
       const asked = (new URLSearchParams(location.search).get("center") || "").replace(/[^a-z]/g, "");
       const slug = u && !general ? u.centerSlug : asked;
       const back = document.getElementById("backLink");
