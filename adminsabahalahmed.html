@@ -677,6 +677,29 @@
       .tabs{ display:grid; grid-template-columns:repeat(3, 1fr); }
       .brandPill .title{ white-space:normal; line-height:1.5; font-size:15px !important; }
     }
+
+    /* === طباعة بطاقة الباركود وحدها على A4 (الكلاس printQr ينضاف عند الضغط على زر الطباعة) === */
+    @page{ size:A4; margin:0; }
+    @media print{
+      html.printQr, html.printQr body{ background:#fff !important; min-height:0 !important; }
+      html.printQr body::before, html.printQr body::after,
+      html.printQr header, html.printQr .tabs, html.printQr #loginHead, html.printQr #adminLoginBox,
+      html.printQr #centerQrBtn, html.printQr #toastMsg, html.printQr #reviewDetailsModal{ display:none !important; }
+      html.printQr .container, html.printQr .container > div, html.printQr section.card,
+      html.printQr section.card > .cardBody, html.printQr #adminWorkspace,
+      html.printQr #qrPanel, html.printQr #qrPreview{
+        display:block !important; position:static !important; width:100% !important; max-width:none !important;
+        margin:0 !important; padding:0 !important; border:0 !important; border-radius:0 !important;
+        background:none !important; box-shadow:none !important; overflow:visible !important;
+        transform:none !important; animation:none !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+      }
+      html.printQr .qrCard{
+        width:210mm; height:297mm; aspect-ratio:auto; margin:0; border-radius:0; box-shadow:none;
+        break-inside:avoid; -webkit-print-color-adjust:exact; print-color-adjust:exact;
+      }
+      /* الآيفون وسفاري يضيفون هوامش للورقة، فالمقاس نسبة من عرضها */
+      html.printQr.safari .qrCard{ width:80%; height:auto; aspect-ratio:1055/1491; margin:0 auto; }
+    }
   </style>
 </head>
 
@@ -830,6 +853,7 @@
 
             <div id="qrPanel" class="hide">
               <button class="btn blue" id="centerQrBtn" type="button">🖨️ طباعة على A4</button>
+              <p class="fineprint hide" id="iosPrintHint">من الآيفون: بعد ما تضغط الزر تطلع قائمة، انزل فيها واختر «طباعة» (Print).</p>
               <div id="qrPreview"></div>
             </div>
 
@@ -1639,6 +1663,7 @@
     };
 
     function selectTab(name){
+      document.documentElement.classList.remove("printQr");
       tabButtons.forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
       for(const [key, panel] of Object.entries(tabPanels)) panel.classList.toggle("hide", key !== name);
     }
@@ -1677,7 +1702,14 @@
       }catch(e){}
     }
 
+    let qrPdf = null; // ملف الطباعة للآيفون
     function renderQrCard(c){
+      if(IS_IOS){
+        // نجهز الملف قبل الضغط، لأن الآيفون ما يفتح القائمة إلا من الضغطة مباشرة
+        qrPdf = null;
+        document.getElementById("iosPrintHint").classList.remove("hide");
+        makeQrPdf(c).then(f => { qrPdf = f; }).catch(()=> showToast("❌ تعذر تجهيز ملف الطباعة. حدّث الصفحة وحاول مرة ثانية."));
+      }
       qrPreview.innerHTML = `
         <div class="qrCard">
           <img class="bg" src="qrbg.webp" alt="" />
@@ -1693,8 +1725,30 @@
       const avail = name.parentElement.clientWidth * 0.80;
       if(textW > avail) name.style.fontSize = (5.2 * avail / textW).toFixed(2) + "cqw";
     }
+    // كل متصفحات الآيفون والآيباد، وسفاري على الماك
+    const ua = navigator.userAgent;
+    if(/iPhone|iPad|iPod/.test(ua) || (/Safari/.test(ua) && !/Chrome|Chromium|Android/.test(ua))){
+      document.documentElement.classList.add("safari");
+    }
+
+    // الطباعة لازم تكون من نفس الضغطة مباشرة، لأن بعض المتصفحات تمنعها إذا تأخرت أو انتقلت الصفحة
     centerQrBtn.addEventListener("click", ()=>{
-      location.href = `qr.html?center=${CENTER_SLUG}&print=1`;
+      if(!qrPreview.querySelector(".qrCard")) return showToast("انتظر لين يظهر الباركود وبعدها اطبع.");
+      if(IS_IOS){
+        // أمر الطباعة ما يشتغل في كل متصفحات الآيفون، فنفتح ملف A4 في قائمة المشاركة ومنها «طباعة»
+        if(!qrPdf) return showToast("لحظة، جاري تجهيز الملف. اضغط مرة ثانية.");
+        if(navigator.canShare && navigator.canShare({ files: [qrPdf] })){
+          navigator.share({ files: [qrPdf] }).catch(e => {
+            if(e.name !== "AbortError") showToast("❌ تعذر فتح القائمة. افتح الموقع من Safari وحاول مرة ثانية.");
+          });
+        }else{
+          location.href = URL.createObjectURL(qrPdf);
+        }
+        return;
+      }
+      if(typeof window.print !== "function") return showToast("❌ هذا المتصفح ما يدعم الطباعة. افتح الموقع من Safari أو Chrome.");
+      document.documentElement.classList.add("printQr");
+      window.print();
     });
 
     async function deleteAllRecords(){
@@ -1739,9 +1793,7 @@
       adminLogoutBtn.classList.remove("hide");
 
       renderAll();
-      // الرجوع من صفحة الطباعة يفتح تبويب الباركود
-      if(location.hash === "#qr") openTab("qr");
-      else selectTab("reviews");
+      selectTab("reviews");
       return true;
     }
 

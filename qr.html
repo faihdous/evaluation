@@ -110,7 +110,7 @@
       const slug = u && !general ? u.centerSlug : asked;
       const back = document.getElementById("backLink");
       if(slug){
-        back.href = `admin${slug}.html#qr`;
+        back.href = `admin${slug}.html`;
         back.textContent = "رجوع للوحة المركز";
       }
       if(!API.token() || !u){
@@ -150,12 +150,6 @@
         </div>
       `).join("");
       fitNames();
-      if(slug && new URLSearchParams(location.search).get("print") && !isLocal){
-        // ننتظر الصور عشان ما تنطبع الورقة ناقصة
-        await Promise.all([...document.images].map(i => i.decode().catch(()=>{})));
-        history.replaceState(null, "", `qr.html?center=${slug}`);
-        window.print();
-      }
     }
 
     // يصغّر الخط للأسماء الطويلة عشان تدخل داخل المستطيل
