@@ -323,28 +323,6 @@
       background: rgba(255,90,122,0.24);
     }
 
-    #adminAdjustBtn{
-      background: rgba(255,140,0,0.14) !important;
-      color: rgba(255,236,214,0.98) !important;
-      border: 1px solid rgba(255,140,0,0.40) !important;
-      box-shadow:
-        0 12px 25px rgba(255,140,0,0.08),
-        0 0 0 1px rgba(255,140,0,0.18) inset !important;
-    }
-    #adminAdjustBtn:hover{
-      background: rgba(255,140,0,0.22) !important;
-      border-color: rgba(255,140,0,0.60) !important;
-      box-shadow:
-        0 18px 40px rgba(255,140,0,0.14),
-        0 0 0 1px rgba(255,140,0,0.28) inset !important;
-      transform: translateY(-1px) !important;
-    }
-    #adminAdjustBtn:disabled{
-      opacity: 0.6 !important;
-      cursor: not-allowed !important;
-      transform: none !important;
-      box-shadow: none !important;
-    }
 
     table{
       width:100%;
@@ -514,33 +492,6 @@
     }
     .btn.printPurple:hover{ transform: translateY(-1px); }
 
-    #showCurrentBtn{
-      background: rgba(255,255,255,0.06);
-      color: rgba(255,255,255,0.92);
-      border: 1px solid rgba(255,255,255,0.16);
-    }
-    #showFinalRatingBtn{
-      background: rgba(255,255,255,0.06);
-      color: rgba(255,255,255,0.92);
-      border: 1px solid rgba(255,255,255,0.16);
-    }
-    #showCurrentBtn:disabled{
-      background: rgba(33,209,159,0.22) !important;
-      color: rgba(205,255,238,0.98) !important;
-      border: 1px solid rgba(33,209,159,0.45) !important;
-      opacity: 0.95 !important;
-      cursor: not-allowed !important;
-      transform: none !important;
-    }
-    #showFinalRatingBtn:disabled{
-      background: rgba(255,209,102,0.22) !important;
-      color: rgba(255,244,208,0.98) !important;
-      border: 1px solid rgba(255,209,102,0.55) !important;
-      opacity: 0.95 !important;
-      cursor: not-allowed !important;
-      transform: none !important;
-    }
-
     .finalReviewItem{
       border:1px solid rgba(255,255,255,0.14);
       border-radius:14px;
@@ -566,7 +517,7 @@
       justify-content:flex-start;
     }
 
-    #currentSection, #finalRatingSection, #adminAdjustPage{
+    .tabs ~ div{
       animation: sectionIn 0.35s ease both;
     }
     @keyframes sectionIn{
@@ -667,9 +618,64 @@
         padding: 12px !important;
       }
 
-      #currentSection, #finalRatingSection, #adminAdjustPage{
-        animation-duration: 0.28s;
-      }
+      .tabs ~ div{ animation-duration: 0.28s; }
+    }
+    /* === التبويبات === */
+    .tabs{
+      display:flex; gap:4px; margin-bottom:16px;
+      border-bottom:1px solid rgba(255,255,255,0.18);
+    }
+    .tabs button{
+      flex:1; min-height:48px; padding:10px 8px;
+      background:transparent; border:0; border-bottom:3px solid transparent;
+      border-radius:10px 10px 0 0;
+      color:rgba(255,255,255,0.72); font:inherit; font-size:15px; font-weight:800;
+      cursor:pointer; white-space:nowrap;
+    }
+    .tabs button:hover{ color:#fff; background:rgba(255,255,255,0.06); }
+    .tabs button[aria-selected=true]{ color:#fff; background:rgba(255,255,255,0.10); border-bottom-color:var(--yellow); }
+    .tabs button:focus-visible{ outline:2px solid var(--yellow); outline-offset:-3px; }
+
+    #adminLogoutBtn{ flex:none; min-height:42px; padding:8px 16px; }
+
+    .settingsBox{
+      max-width:460px; margin:0 auto 18px; padding:16px;
+      border:1px solid rgba(255,255,255,0.16); border-radius:16px; background:rgba(255,255,255,0.05);
+    }
+    .settingsBox h3{ margin:0 0 10px; }
+    .settingsBox form{ display:grid; gap:10px; }
+    .settingsBox p{ margin:0 0 12px; line-height:1.7; color:var(--muted); font-size:14px; }
+    .settingsBox.warn{ border-color:rgba(255,90,122,0.40); }
+
+    td .btnRow{ flex-wrap:nowrap; }
+
+    #qrPanel{ text-align:center; }
+    #qrPreview p{ max-width:460px; margin:0 auto 14px; line-height:1.7; }
+    /* نفس تصميم صفحة الطباعة qr.html */
+    .qrCard{
+      position:relative; width:min(340px, 100%); aspect-ratio:1055/1491; container-type:inline-size;
+      margin:16px auto 0; border-radius:10px; overflow:hidden; background:#fff;
+      box-shadow:0 12px 34px rgba(0,0,0,0.35);
+    }
+    .qrCard .bg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+    .qrCard .logo{ position:absolute; left:50%; top:10.5%; transform:translate(-50%,-50%); width:27%; height:auto; display:block; }
+    .qrCard .name{
+      position:absolute; left:50%; top:41.2%; transform:translate(-50%,-50%);
+      width:80%; text-align:center; white-space:nowrap;
+      font-weight:900; font-size:5.2cqw; color:#0b2a6b; line-height:1.2;
+    }
+    .qrCard .qr{ position:absolute; left:50.1%; top:77.1%; transform:translate(-50%,-50%); width:28%; }
+    .qrCard .qr svg{ width:100%; height:auto; display:block; }
+
+    #toastMsg{
+      position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+      width:max-content; max-width:min(92vw, 460px); margin:0; z-index:10000;
+      background:#14204a; border-color:rgba(255,255,255,0.28); color:#fff; font-size:14px;
+    }
+
+    @media (max-width: 720px){
+      .tabs{ display:grid; grid-template-columns:repeat(3, 1fr); }
+      .brandPill .title{ white-space:normal; line-height:1.5; font-size:15px !important; }
     }
   </style>
 </head>
@@ -680,12 +686,12 @@
       <div class="brandPill">
         <h1 class="title" id="adminHeaderTitle">لوحة الإدارة - الشامية</h1>
       </div>
-      <div></div>
+      <button class="btn danger hide" id="adminLogoutBtn" type="button">خروج</button>
     </header>
 
     <div style="margin-top:14px;">
       <section class="card">
-        <div class="cardHead">
+        <div class="cardHead" id="loginHead">
           <h2>تسجيل دخول الإدارة</h2>
         </div>
 
@@ -725,27 +731,17 @@
                 <button class="btn blue" id="adminLoginBtn" type="button">دخول الإدارة</button>
               </div>
 
-              <div class="msg" id="toastMsg"></div>
             </div>
           </div>
 
           <div id="adminWorkspace" class="hide">
-            <div class="toolbarGrid" style="margin-bottom:10px;">
-              <button class="btn dangerLight" id="deleteRecordsBtn" type="button">حذف السجلات</button>
-              <button class="btn danger" id="adminLogoutBtn" type="button">خروج</button>
-              <button class="btn alt" id="adminAdjustBtn" type="button">التعديلات</button>
-              <button class="btn alt" id="changePasswordBtn" type="button">تغيير كلمة السر</button>
-            </div>
-
-            <div class="row two" style="align-items:end; margin-top:4px;">
-              <div></div>
-              <div>
-                <label>أدوات</label>
-                <div class="toolbarGrid">
-                  <button class="btn alt" id="showCurrentBtn" type="button">عرض الحالي</button>
-                  <button class="btn alt" id="showFinalRatingBtn" type="button">التقييم النهائي (إجمالي + تفاصيل)</button>
-                </div>
-              </div>
+            <div class="tabs" role="tablist">
+              <button type="button" role="tab" data-tab="reviews" aria-selected="true">التقييمات</button>
+              <button type="button" role="tab" data-tab="final" aria-selected="false">النتائج</button>
+              <button type="button" role="tab" data-tab="employees" aria-selected="false">الموظفين</button>
+              <button type="button" role="tab" data-tab="questions" aria-selected="false">الأسئلة</button>
+              <button type="button" role="tab" data-tab="qr" aria-selected="false">الباركود</button>
+              <button type="button" role="tab" data-tab="settings" aria-selected="false">الإعدادات</button>
             </div>
 
             <div id="currentSection">
@@ -767,30 +763,20 @@
               </div>
             </div>
 
-            <div id="finalRatingSection" class="hide" style="margin-top:10px;">
+            <div id="finalRatingSection" class="hide">
               <h3>التقييم النهائي لكل موظف</h3>
               <div class="fineprint" style="margin-top:0;">
-                يتم تجميع (ممتاز/جيد جدا/جيد/مقبول) من <b>تقييم كل مراجعة داخل الحالي</b>، ثم حساب الناتج النهائي، مع عرض تفاصيل التقييمات السابقة للموظف.
+                نتيجة كل موظف محسوبة من كل تقييمات المراجعين له. اضغط على اسمه لعرض التفاصيل.
               </div>
 
               <div id="finalRatingEmployeesWrap" style="margin-top:10px;"></div>
 
               <div class="fineprint" style="margin-top:12px;">
-                ملاحظة: إذا لم يظهر موظف، فهذا يعني أن لديه تقييماً غير كافٍ أو لا توجد مراجعات باسمه داخل الحالي.
+                الموظف اللي ما عنده تقييمات ما يظهر هنا.
               </div>
             </div>
 
-            <div id="adminAdjustPage" class="hide" style="margin-top:10px;">
-              <div class="btnRow" style="justify-content:flex-start; margin-bottom:10px;">
-                <button class="btn alt" id="backToReviewsBtn" type="button">← رجوع</button>
-              </div>
-
-              <div class="btnRow" style="margin:6px 0 14px;">
-                <button class="btn green" id="tabEmployeesBtn" type="button">أسماء الموظفين</button>
-                <button class="btn blue" id="tabQuestionsBtn" type="button">أسئلة التقييم</button>
-              </div>
-
-              <div id="employeesAdminPanel">
+            <div id="employeesAdminPanel" class="hide">
                 <div class="card">
                   <div class="cardHead"><h2>إدارة أسماء الموظفين</h2></div>
                   <div class="cardBody">
@@ -833,7 +819,7 @@
                       </div>
                     </div>
 
-                    <div class="fineprint" style="margin-top:0; text-align:center;">سيتم إنشاء DropDown في صفحة التقييم.</div>
+                    <div class="fineprint" style="margin-top:0; text-align:center;">السؤال يظهر للمراجع في الاستبيان، ويختار له تقييم.</div>
 
                     <h3 style="margin-top:14px;">قائمة أسئلة التقييم</h3>
                     <div id="questionsList" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -842,12 +828,44 @@
                 </div>
               </div>
 
+            <div id="qrPanel" class="hide">
+              <button class="btn blue" id="centerQrBtn" type="button">🖨️ طباعة على A4</button>
+              <div id="qrPreview"></div>
+            </div>
+
+            <div id="settingsPanel" class="hide">
+              <div class="settingsBox">
+                <h3>تغيير كلمة السر</h3>
+                <form id="passwordForm">
+                  <div>
+                    <label for="oldPassword">كلمة السر الحالية</label>
+                    <input id="oldPassword" type="password" autocomplete="current-password" dir="ltr" required />
+                  </div>
+                  <div>
+                    <label for="newPassword">كلمة السر الجديدة (8 أحرف على الأقل)</label>
+                    <input id="newPassword" type="password" autocomplete="new-password" dir="ltr" minlength="8" required />
+                  </div>
+                  <div>
+                    <label for="newPassword2">أعد كتابة كلمة السر الجديدة</label>
+                    <input id="newPassword2" type="password" autocomplete="new-password" dir="ltr" required />
+                  </div>
+                  <button class="btn blue" id="changePasswordBtn" type="submit">حفظ كلمة السر</button>
+                </form>
+              </div>
+
+              <div class="settingsBox warn">
+                <h3>حذف السجلات</h3>
+                <p>يحذف كل تقييمات هذا المركز. أسماء الموظفين والأسئلة ما تتأثر.</p>
+                <button class="btn dangerLight" id="deleteRecordsBtn" type="button">حذف كل التقييمات</button>
+              </div>
             </div>
           </div>
         </div>
       </section>
     </div>
   </div>
+
+  <div class="msg" id="toastMsg" role="status"></div>
 
   <div id="reviewDetailsModal" class="hide">
     <div style="
@@ -929,7 +947,8 @@
     function showToast(html){
       toastMsg.style.display = "block";
       toastMsg.innerHTML = html;
-      setTimeout(()=>{ toastMsg.style.display = "none"; }, 4500);
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(()=>{ toastMsg.style.display = "none"; }, 4500);
     }
 
     function pointsForRating(r){
@@ -998,17 +1017,10 @@
 
     const currentReviewsTbody = document.getElementById("currentReviewsTbody");
 
-    const adminAdjustBtn = document.getElementById("adminAdjustBtn");
-    const backToReviewsBtn = document.getElementById("backToReviewsBtn");
-    const adminAdjustPage = document.getElementById("adminAdjustPage");
 
-    const tabEmployeesBtn = document.getElementById("tabEmployeesBtn");
-    const tabQuestionsBtn = document.getElementById("tabQuestionsBtn");
     const employeesAdminPanel = document.getElementById("employeesAdminPanel");
     const questionsAdminPanel = document.getElementById("questionsAdminPanel");
 
-    const showCurrentBtn = document.getElementById("showCurrentBtn");
-    const showFinalRatingBtn = document.getElementById("showFinalRatingBtn");
     const currentSection = document.getElementById("currentSection");
     const finalRatingSection = document.getElementById("finalRatingSection");
     const finalRatingEmployeesWrap = document.getElementById("finalRatingEmployeesWrap");
@@ -1226,16 +1238,6 @@
     newQuestionText.addEventListener("keydown", (e)=>{ if(e.key==="Enter") quiet(addQuestion)(); });
     clearQuestionsBtn.addEventListener("click", quiet(clearQuestions));
 
-    /* === Tabs === */
-    tabEmployeesBtn.addEventListener("click", ()=>{
-      employeesAdminPanel.classList.remove("hide");
-      questionsAdminPanel.classList.add("hide");
-    });
-    tabQuestionsBtn.addEventListener("click", ()=>{
-      employeesAdminPanel.classList.add("hide");
-      questionsAdminPanel.classList.remove("hide");
-    });
-
     /* === Delete current review + recalc Final === */
     async function deleteCurrentReviewByIdAndRecalculate(center, reviewId){
       await apiAction(async ()=>{
@@ -1247,10 +1249,9 @@
 
       if(!finalRatingSection.classList.contains("hide")){
         renderFinalRatingForEmployees(center);
-        setViewButtons("final");
       }
 
-      showToast("✅ تم حذف الاستبيان من Current وإعادة حساب الـ Final.");
+      showToast("✅ تم حذف التقييم.");
     }
 
     /* === Current Table === */
@@ -1284,7 +1285,7 @@
                 type="button"
                 data-action="delete"
                 data-id="${escapeHtml(r.id)}"
-                title="حذف هذه الاستجابة من Current"
+                title="حذف هذا التقييم"
                 style="background: rgba(255,90,122,0.14); border:1px solid rgba(255,90,122,0.35); color: rgba(255,220,228,0.98);">
                 حذف
               </button>
@@ -1307,7 +1308,7 @@
           }
 
           if(action === "delete"){
-            const ok = confirm("⚠️ هل أنت متأكد؟ سيتم حذف هذه الاستجابة من Current.\nوسيتم إعادة حساب الـ Final.");
+            const ok = confirm("⚠️ هل أنت متأكد؟ سيتم حذف هذا التقييم وإعادة حساب النتيجة.");
             if(!ok) return;
             deleteCurrentReviewByIdAndRecalculate(center, id).catch(()=>{});
             return;
@@ -1442,7 +1443,7 @@
       if(all.length === 0){
         finalRatingEmployeesWrap.innerHTML = `
           <div class="fineprint" style="margin-top:0;">
-            لا توجد تقييمات داخل Current لهذا المركز.
+            لا توجد تقييمات حالياً لهذا المركز.
           </div>
         `;
         return;
@@ -1451,7 +1452,7 @@
       if(!Array.isArray(qs) || qs.length === 0){
         finalRatingEmployeesWrap.innerHTML = `
           <div class="fineprint" style="margin-top:0;">
-            لا توجد أسئلة مضافة أولاً (rating_questions_v1).
+            لا توجد أسئلة. أضف سؤال أولاً.
           </div>
         `;
         return;
@@ -1626,15 +1627,75 @@
       });
     }
 
-    function setViewButtons(view){
-      if(view === "current"){
-        showCurrentBtn.disabled = true;
-        showFinalRatingBtn.disabled = false;
-      }else if(view === "final"){
-        showFinalRatingBtn.disabled = true;
-        showCurrentBtn.disabled = false;
-      }
+    /* === التبويبات === */
+    const tabButtons = document.querySelectorAll(".tabs button");
+    const tabPanels = {
+      reviews: currentSection,
+      final: finalRatingSection,
+      employees: employeesAdminPanel,
+      questions: questionsAdminPanel,
+      qr: document.getElementById("qrPanel"),
+      settings: document.getElementById("settingsPanel")
+    };
+
+    function selectTab(name){
+      tabButtons.forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+      for(const [key, panel] of Object.entries(tabPanels)) panel.classList.toggle("hide", key !== name);
     }
+
+    function renderAll(){
+      renderCurrentTablesForCenter(LOCK_CENTER);
+      renderFinalRatingForEmployees(LOCK_CENTER);
+      renderEmployeesForCenter(LOCK_CENTER);
+      renderQuestions();
+    }
+
+    async function openTab(name){
+      selectTab(name);
+      if(name === "settings") return;
+      if(name === "qr") return loadQr();
+      // نجلب آخر البيانات من السيرفر قبل العرض (عشان تظهر التقييمات الجديدة)
+      try{ await apiAction(refreshStore); }catch(e){ return; }
+      renderAll();
+    }
+    tabButtons.forEach(b => b.addEventListener("click", ()=> openTab(b.dataset.tab)));
+
+    /* === الباركود === */
+    const qrPreview = document.getElementById("qrPreview");
+    const centerQrBtn = document.getElementById("centerQrBtn");
+
+    async function loadQr(){
+      // باركود الرابط الداخلي ما يفتح عند المراجعين
+      if(location.protocol !== "https:"){
+        centerQrBtn.classList.add("hide");
+        qrPreview.innerHTML = "<p>⚠️ أنت فاتح الموقع من الرابط الداخلي، والباركود منه ما يفتح من تلفونات المراجعين. افتح لوحة المركز من الرابط العام.</p>";
+        return;
+      }
+      try{
+        const data = await apiAction(()=> API.get("/api/admin/qr"));
+        renderQrCard(data.centers.find(x => x.slug === CENTER_SLUG));
+      }catch(e){}
+    }
+
+    function renderQrCard(c){
+      qrPreview.innerHTML = `
+        <div class="qrCard">
+          <img class="bg" src="qrbg.webp" alt="" />
+          <img class="logo" src="logo.png" alt="" />
+          <div class="name">${escapeHtml(c.name)}</div>
+          <div class="qr">${c.svg}</div>
+        </div>`;
+      // يصغّر الخط للاسم الطويل عشان يدخل داخل المستطيل
+      const name = qrPreview.querySelector(".name");
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const textW = range.getBoundingClientRect().width;
+      const avail = name.parentElement.clientWidth * 0.80;
+      if(textW > avail) name.style.fontSize = (5.2 * avail / textW).toFixed(2) + "cqw";
+    }
+    centerQrBtn.addEventListener("click", ()=>{
+      location.href = `qr.html?center=${CENTER_SLUG}&print=1`;
+    });
 
     async function deleteAllRecords(){
       const ok = confirm(`⚠️ هل أنت متأكد؟ سيتم حذف كل تقييمات هذا المركز فقط:\n${LOCK_CENTER}\nلا يمكن التراجع من هذه الصفحة.`);
@@ -1645,19 +1706,12 @@
         await refreshStore();
       });
 
-      currentReviews = [];
-      finalRatingEmployeesWrap.innerHTML = "";
-      reviewDetailsModal.classList.add("hide");
-
-      renderCurrentTablesForCenter(adminCenterSession || LOCK_CENTER);
-      setViewButtons("current");
-
-      currentSection.classList.remove("hide");
-      finalRatingSection.classList.add("hide");
-      adminAdjustPage.classList.add("hide");
-
-      showToast("✅ تم حذف السجلات بالكامل.");
+      renderAll();
+      selectTab("reviews");
+      showToast("✅ تم حذف كل التقييمات.");
     }
+
+    const loginHead = document.getElementById("loginHead");
 
     async function enterAdminWorkspace(){
       // لازم يكون المستخدم مدير هذا المركز أو مدير عام
@@ -1680,25 +1734,24 @@
       adminCenterNameEl.textContent = LOCK_CENTER;
 
       adminLoginBox.style.display = "none";
+      loginHead.classList.add("hide");
       adminWorkspace.classList.remove("hide");
-      adminLogoutBtn.disabled = false;
+      adminLogoutBtn.classList.remove("hide");
 
-      adminAdjustPage.classList.add("hide");
-      setViewButtons("current");
-
-      renderEmployeesForCenter(LOCK_CENTER);
-      renderQuestions();
-      currentSection.classList.remove("hide");
-      finalRatingSection.classList.add("hide");
-      renderCurrentTablesForCenter(LOCK_CENTER);
+      renderAll();
+      // الرجوع من صفحة الطباعة يفتح تبويب الباركود
+      if(location.hash === "#qr") openTab("qr");
+      else selectTab("reviews");
       return true;
     }
 
     function exitAdminWorkspace(){
       adminCenterSession = "";
-      adminLogoutBtn.disabled = true;
+      adminLogoutBtn.classList.add("hide");
+      passwordForm.reset();
 
       adminLoginBox.style.display = "block";
+      loginHead.classList.remove("hide");
       adminWorkspace.classList.add("hide");
       reviewDetailsModal.classList.add("hide");
     }
@@ -1729,77 +1782,30 @@
     adminLoginBtn.addEventListener("click", doLogin);
     adminPassword.addEventListener("keydown", (e)=>{ if(e.key === "Enter") doLogin(); });
 
-    changePasswordBtn.addEventListener("click", async ()=>{
+    const passwordForm = document.getElementById("passwordForm");
+    passwordForm.addEventListener("submit", async (e)=>{
+      e.preventDefault();
+      const oldPassword = document.getElementById("oldPassword").value;
+      const newPassword = document.getElementById("newPassword").value;
+      if(newPassword !== document.getElementById("newPassword2").value){
+        return showToast("❌ كلمتا السر الجديدتان غير متطابقتين.");
+      }
+      changePasswordBtn.disabled = true;
       try{
-        if(await API.changePasswordPrompt()) showToast("✅ تم تغيير كلمة السر.");
-      }catch(e){
-        showToast(`❌ ${escapeHtml(e.message)}`);
-        if(e.status === 401 && !API.token()) exitAdminWorkspace();
+        await API.post("/api/change-password", { oldPassword, newPassword });
+        passwordForm.reset();
+        showToast("✅ تم تغيير كلمة السر.");
+      }catch(err){
+        showToast(`❌ ${escapeHtml(err.message)}`);
+      }finally{
+        changePasswordBtn.disabled = false;
       }
     });
 
     adminLogoutBtn.addEventListener("click", ()=>{
       API.logout();
-      adminAdjustPage.classList.add("hide");
       exitAdminWorkspace();
       showToast("تم تسجيل الخروج من الإدارة.");
-    });
-
-    adminAdjustBtn.addEventListener("click", ()=>{
-      if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
-
-      currentSection.classList.add("hide");
-      finalRatingSection.classList.add("hide");
-
-      adminAdjustPage.classList.remove("hide");
-      tabEmployeesBtn.click();
-    });
-
-    // نجلب آخر البيانات من السيرفر قبل العرض (عشان تظهر التقييمات الجديدة)
-    async function reloadFromServer(){
-      try{
-        await apiAction(refreshStore);
-        return true;
-      }catch(e){
-        return false;
-      }
-    }
-
-    backToReviewsBtn.addEventListener("click", async ()=>{
-      adminAdjustPage.classList.add("hide");
-
-      currentSection.classList.remove("hide");
-      finalRatingSection.classList.add("hide");
-
-      setViewButtons("current");
-      if(!(await reloadFromServer())) return;
-      renderCurrentTablesForCenter(adminCenterSession || LOCK_CENTER);
-    });
-
-    showCurrentBtn.addEventListener("click", async ()=>{
-      if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
-
-      adminAdjustPage.classList.add("hide");
-
-      finalRatingSection.classList.add("hide");
-      currentSection.classList.remove("hide");
-
-      setViewButtons("current");
-      if(!(await reloadFromServer())) return;
-      renderCurrentTablesForCenter(adminCenterSession || LOCK_CENTER);
-    });
-
-    showFinalRatingBtn.addEventListener("click", async ()=>{
-      if(!adminCenterSession) return showToast("❌ ادخل الإدارة أولاً.");
-
-      adminAdjustPage.classList.add("hide");
-
-      currentSection.classList.add("hide");
-      finalRatingSection.classList.remove("hide");
-
-      setViewButtons("final");
-      if(!(await reloadFromServer())) return;
-      renderFinalRatingForEmployees(LOCK_CENTER);
     });
 
     deleteRecordsBtn.addEventListener("click", ()=>{
@@ -1810,11 +1816,9 @@
     // === init ===
     adminHeaderTitle.textContent = `لوحة الإدارة - ${LOCK_CENTER}`;
     adminCenterNameEl.textContent = LOCK_CENTER;
-    adminLogoutBtn.disabled = true;
 
     reviewDetailsModal.classList.add("hide");
     exitAdminWorkspace();
-    setViewButtons("current");
 
     // لو المستخدم مسجّل دخول في نفس التبويب، ندخله مباشرة
     if(API.token()) enterAdminWorkspace();

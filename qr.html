@@ -26,6 +26,7 @@
       font-weight:900; font-size:14px;
       background:#ffd166; color:#1d1b4b;
     }
+    .btn[hidden]{ display:none; }
     .btn.ghost{ background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.25); }
     .note{ max-width:1100px; margin:14px auto 0; padding:0 16px; font-weight:700; font-size:14px; color:#3b4a5c; line-height:1.7; }
     .note code{ direction:ltr; unicode-bidi:embed; background:#fff; padding:2px 6px; border-radius:6px; }
@@ -60,19 +61,22 @@
     @page{ size:A4; margin:0; }
     @media print{
       body{ background:#fff; }
-      .bar, .note{ display:none !important; }
+      .bar, .note, .msg{ display:none !important; }
       .grid{ display:block; max-width:none; margin:0; padding:0; }
       .card{ width:210mm; height:297mm; aspect-ratio:auto; border-radius:0; box-shadow:none; page-break-after:always; }
       .card:last-child{ page-break-after:auto; }
+
+      /* الآيفون وسفاري يضيفون هوامش للورقة، فالمقاس نسبة من عرضها عشان ما تنقسم البطاقة على صفحتين */
+      .safari .card{ width:80%; height:auto; aspect-ratio:1055/1491; margin:0 auto; }
     }
   </style>
 </head>
 <body>
   <div class="bar">
-    <h1>أكواد QR لصفحات التقييم</h1>
+    <h1 id="title">أكواد QR لصفحات التقييم</h1>
     <div class="actions">
-      <button class="btn" type="button" onclick="window.print()">🖨️ طباعة</button>
-      <a class="btn ghost" href="admingeneral.html">لوحة المدير العام</a>
+      <button class="btn" id="printBtn" type="button" onclick="window.print()">🖨️ طباعة</button>
+      <a class="btn ghost" id="backLink" href="admingeneral.html">لوحة المدير العام</a>
     </div>
   </div>
 
@@ -82,6 +86,12 @@
 
   <script src="api.js"></script>
   <script>
+    // كل متصفحات الآيفون والآيباد، وسفاري على الماك
+    const ua = navigator.userAgent;
+    if(/iPhone|iPad|iPod/.test(ua) || (/Safari/.test(ua) && !/Chrome|Chromium|Android/.test(ua))){
+      document.documentElement.classList.add("safari");
+    }
+
     const grid = document.getElementById("grid");
     const msg = document.getElementById("msg");
     const note = document.getElementById("note");
@@ -94,8 +104,18 @@
 
     async function load(){
       const u = API.user();
-      if(!API.token() || !u || u.role !== "general"){
-        msg.innerHTML = 'هذه الصفحة للمدير العام. <a href="admingeneral.html">سجّل الدخول من لوحة المدير العام</a> وبعدها ارجع هنا.';
+      const general = !!u && u.role === "general";
+      // مدير المركز يشوف مركزه فقط (السيرفر يمنع غيره)، والمدير العام يقدر يفتح مركز واحد من لوحته
+      const asked = (new URLSearchParams(location.search).get("center") || "").replace(/[^a-z]/g, "");
+      const slug = u && !general ? u.centerSlug : asked;
+      const back = document.getElementById("backLink");
+      if(slug){
+        back.href = `admin${slug}.html#qr`;
+        back.textContent = "رجوع للوحة المركز";
+      }
+      if(!API.token() || !u){
+        document.getElementById("printBtn").hidden = true;
+        msg.innerHTML = `<a href="${back.href}">سجّل الدخول من لوحة الإدارة</a> وبعدها افتح هذه الصفحة.`;
         return;
       }
       let data;
@@ -105,10 +125,22 @@
         msg.textContent = "❌ " + e.message;
         return;
       }
+      if(slug) data.centers = data.centers.filter(c => c.slug === slug);
       const isLocal = /^http:\/\/(\d+\.){3}\d+(:\d+)?$|localhost/.test(data.base);
       note.innerHTML = isLocal
         ? `⚠️ الأكواد الحين تأشر على <code>${escapeHtml(data.base)}</code>، وهذا رابط داخلي ما يفتح من تلفونات المراجعين. افتح هذه الصفحة من الرابط العام (رابط Tailscale) عشان الأكواد تأشر عليه.`
         : `الأكواد تأشر على <code>${escapeHtml(data.base)}</code>. اطبعها وحط كل كود في مركزه.`;
+      if(slug && data.centers.length === 1){
+        const c = data.centers[0];
+        document.getElementById("title").textContent = `باركود ${c.name}`;
+        if(isLocal && !general){
+          // باركود الرابط الداخلي ما يفتح عند المراجعين، فما نخلي المركز يطبعه بالغلط
+          document.getElementById("printBtn").hidden = true;
+          note.textContent = "⚠️ أنت فاتح الموقع من الرابط الداخلي، والباركود منه ما يفتح من تلفونات المراجعين. افتح لوحة المركز من الرابط العام واطبع الباركود من هناك.";
+          return;
+        }
+        if(!isLocal) note.textContent = "اطبع الباركود وعلقه في المركز. الطباعة من الكمبيوتر تطلع بحجم ورقة A4 كاملة، ومن الآيفون تطلع أصغر. بعد الطباعة امسحه وتأكد إن اسم مركزك هو اللي يطلع.";
+      }
       grid.innerHTML = data.centers.map(c => `
         <div class="card">
           <img class="bg" src="qrbg.webp" alt="" />
@@ -118,6 +150,12 @@
         </div>
       `).join("");
       fitNames();
+      if(slug && new URLSearchParams(location.search).get("print") && !isLocal){
+        // ننتظر الصور عشان ما تنطبع الورقة ناقصة
+        await Promise.all([...document.images].map(i => i.decode().catch(()=>{})));
+        history.replaceState(null, "", `qr.html?center=${slug}`);
+        window.print();
+      }
     }
 
     // يصغّر الخط للأسماء الطويلة عشان تدخل داخل المستطيل

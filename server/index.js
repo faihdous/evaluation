@@ -539,14 +539,19 @@ app.get("/api/admin/general", requireAuth, requireGeneral, wrap(async (req, res)
   });
 }));
 
-// ---- أكواد QR لصفحات التقييم (للمدير العام) ----
+// ---- أكواد QR لصفحات التقييم (المدير العام: كل المراكز، ومدير المركز: مركزه فقط) ----
 // الرابط يُبنى من PUBLIC_URL إن وُجد، وإلا من عنوان الطلب نفسه (مثل رابط Tailscale)
 function publicBaseUrl(req) {
   return (process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
 }
 
-app.get("/api/admin/qr", requireAuth, requireGeneral, wrap(async (req, res) => {
-  const { rows } = await pool.query("SELECT slug, name FROM centers ORDER BY id");
+app.get("/api/admin/qr", requireAuth, wrap(async (req, res) => {
+  const general = req.user.role === "general";
+  if (!general && !req.user.centerId) return res.status(403).json({ error: "ليس لديك صلاحية" });
+  const { rows } = await pool.query(
+    "SELECT slug, name FROM centers WHERE $1::int IS NULL OR id = $1 ORDER BY id",
+    [general ? null : req.user.centerId]
+  );
   const base = publicBaseUrl(req);
   const centers = [];
   for (const c of rows) {
